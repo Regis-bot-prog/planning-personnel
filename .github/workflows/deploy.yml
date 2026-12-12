@@ -118,10 +118,20 @@ jobs:
           export VITE_SUPABASE_ANON_KEY="${SUPABASE_PUBLISHABLE_KEY}"
           export VITE_VAPID_PUBLIC_KEY="${VAPID_PUBLIC_KEY:-}"
           npm ci && npm run build
-      - name: Envoi sur l'hébergement OVH (FTP sécurisé)
+      - name: Envoi sur l'hébergement OVH (SFTP, clé du serveur vérifiée)
         if: steps.ok.outputs.go == 'true'
+        env:
+          # Empreinte SHA256 de la clé SSH du serveur OVH, épinglée après le premier relevé.
+          OVH_SSH_FINGERPRINT: ${{ vars.OVH_SSH_FINGERPRINT || '' }}
         run: |
           sudo apt-get install -y -qq lftp >/dev/null
-          lftp -u "$OVH_FTP_USER,$OVH_FTP_PASSWORD" "$OVH_FTP_HOST" -e "
-            set ftp:ssl-force true; set ssl:verify-certificate yes;
+          mkdir -p ~/.ssh
+          ssh-keyscan -t ed25519 -p 22 "$OVH_FTP_HOST" 2>/dev/null > /tmp/hostkey
+          FP=$(ssh-keygen -lf /tmp/hostkey | awk '{print $2}')
+          echo "Empreinte relevée : $FP"
+          if [ -z "$OVH_SSH_FINGERPRINT" ]; then echo "::error::Empreinte non épinglée : $FP"; exit 1; fi
+          [ "$FP" = "$OVH_SSH_FINGERPRINT" ] || { echo "::error::Empreinte inattendue ($FP), envoi annulé"; exit 1; }
+          cat /tmp/hostkey >> ~/.ssh/known_hosts
+          lftp -u "$OVH_FTP_USER,$OVH_FTP_PASSWORD" "sftp://$OVH_FTP_HOST" -e "
+            set net:max-retries 2;
             mirror --reverse --delete --verbose --exclude-glob .well-known/ web/build '$OVH_FTP_DIR'; bye"
