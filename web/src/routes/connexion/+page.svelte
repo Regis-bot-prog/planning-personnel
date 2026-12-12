@@ -91,7 +91,7 @@
 				Un code à 6 chiffres vient d'être envoyé au <b>{sentTo}</b>.
 			{/if}
 		</p>
-		<p class="note">Le lien et le code ne fonctionnent qu'une fois et expirent après 10 minutes.</p>
+		<p class="note">Le lien et le code ne fonctionnent qu'une fois et restent valables 24 heures.</p>
 		<form onsubmit={verify}>
 			<label class="f" for="code">Code reçu</label>
 			<input class="full" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required bind:value={code} />

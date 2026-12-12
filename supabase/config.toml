@@ -17,8 +17,8 @@ enable_refresh_token_rotation = true
 enabled = true
 double_confirm_changes = true
 enable_confirmations = false
-# Lien et code à usage unique, valables 10 minutes.
-otp_expiry = 600
+# Lien et code à usage unique, valables 24 heures (choix de Régis, 13/12/2026).
+otp_expiry = 86400
 otp_length = 6
 
 [auth.email.template.magic_link]
