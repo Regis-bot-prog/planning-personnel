@@ -1,4 +1,6 @@
 # Hébergement Apache (OVH) : HTTPS obligatoire et routes de l'application à page unique.
+DirectoryIndex 200.html
+Options -Indexes
 RewriteEngine On
 RewriteCond %{HTTPS} off
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
