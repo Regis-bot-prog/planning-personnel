@@ -1,0 +1,49 @@
+import { supabase } from './supabase';
+import type { Person } from './types';
+
+/** Appelle la fonction serveur « equipe » (actions réservées au gérant). */
+export async function teamAction(action: 'inviter' | 'retirer' | 'reactiver', person_id: string) {
+	const { data, error } = await supabase.functions.invoke('equipe', { body: { action, person_id } });
+	if (error) {
+		// Le message d'erreur précis renvoyé par la fonction est dans la réponse.
+		let msg = error.message;
+		try {
+			const body = await (error as { context?: Response }).context?.json();
+			if (body?.erreur) msg = body.erreur;
+		} catch {
+			/* garder le message d'origine */
+		}
+		throw new Error(msg);
+	}
+	return data as { ok: true; canal?: 'email' | 'sms' };
+}
+
+export async function listPeople(): Promise<Person[]> {
+	const { data, error } = await supabase.rpc('admin_people');
+	if (error) throw error;
+	return data as Person[];
+}
+
+export type PersonInput = Pick<
+	Person,
+	'full_name' | 'email' | 'phone' | 'sms_consent_at' | 'role' | 'home_site' | 'weekly_base' | 'manager_level'
+>;
+
+export async function savePerson(id: string | null, input: PersonInput) {
+	const row = {
+		...input,
+		manager_level: input.role === 'responsable' ? (input.manager_level ?? 'lecture') : null
+	};
+	const q = id
+		? supabase.from('people').update(row).eq('id', id).select('id')
+		: supabase.from('people').insert(row).select('id');
+	const { data, error } = await q;
+	if (error) throw error;
+	if (!data?.length) throw new Error('Enregistrement refusé.');
+	return data[0].id as string;
+}
+
+export async function renameSite(id: number, name: string) {
+	const { error } = await supabase.from('sites').update({ name }).eq('id', id);
+	if (error) throw error;
+}

@@ -180,3 +180,17 @@ begin;
 set local role anon;
 select t.throws($$select * from shifts$$, 'Sans connexion : aucun accès');
 rollback;
+
+\echo '--- Profil'
+begin;
+select t.as('E1');
+select t.ok((select full_name = 'E1 Centre' and email = 'e1@example.com' from me()), 'me() : renvoie son propre profil avec son e-mail');
+reset role;
+select t.as('R1');
+select t.ok((select role = 'responsable' and home_site = 1 and manager_level = 'modification' from me()), 'me() : rôle et niveau du responsable');
+rollback;
+begin;
+select t.login('b0000000-0000-0000-0000-000000000000');
+select t.eq(t.count($$select * from me()$$), 0, 'me() : compte sans fiche, aucun profil');
+select t.eq(t.count($$select * from shifts$$), 0, 'Compte sans fiche : aucun service visible');
+rollback;

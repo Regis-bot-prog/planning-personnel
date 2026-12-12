@@ -1,0 +1,30 @@
+# Réglages Supabase du projet (utilisés par la CLI Supabase pour le développement local
+# et comme référence pour le projet en ligne).
+project_id = "planning-personnel"
+
+[auth]
+# Adresse de l'application (à remplacer par le nom de domaine définitif).
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+# Personne ne peut créer de compte lui-même : seul le gérant invite.
+enable_signup = false
+# Jeton d'accès renouvelé automatiquement ; la session reste ouverte sur le téléphone.
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+
+[auth.email]
+enable_signup = false
+double_confirm_changes = true
+enable_confirmations = false
+# Lien et code à usage unique, valables 10 minutes.
+otp_expiry = 600
+otp_length = 6
+
+[auth.email.template.magic_link]
+subject = "Connexion à votre planning"
+content_path = "./supabase/templates/connexion.html"
+
+[auth.sms]
+enable_signup = false
+enable_confirmations = false
+template = "Votre code de connexion au planning : {{ .Code }}"

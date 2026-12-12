@@ -1,0 +1,266 @@
+<script lang="ts">
+	import { auth } from '#lib/auth.svelte.js';
+	import { normalizePhone } from '#lib/phone.js';
+	import { listPeople, renameSite, savePerson, teamAction, type PersonInput } from '#lib/team.js';
+	import { ROLE_LABEL, type Person, type Role, type Level } from '#lib/types.js';
+
+	// Écran du gérant : employés, responsables, droits et points de vente.
+	let people = $state<Person[]>([]);
+	let loading = $state(true);
+	let error = $state('');
+	let info = $state('');
+	let showInactive = $state(false);
+
+	async function load() {
+		loading = true;
+		try {
+			people = await listPeople();
+			error = '';
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			loading = false;
+		}
+	}
+	load();
+
+	const visible = $derived(people.filter((p) => showInactive || p.active));
+
+	// --- Fiche (création / modification)
+	let dlg = $state<HTMLDialogElement>();
+	let editId = $state<string | null>(null);
+	let form = $state({
+		full_name: '',
+		email: '',
+		phone: '',
+		sms_consent: false,
+		role: 'employe' as Role,
+		home_site: 1 as number | null,
+		weekly_base: 35,
+		manager_level: 'lecture' as Level
+	});
+	let formError = $state('');
+	let saving = $state(false);
+
+	function openForm(p: Person | null) {
+		editId = p?.id ?? null;
+		formError = '';
+		form = {
+			full_name: p?.full_name ?? '',
+			email: p?.email ?? '',
+			phone: p?.phone ?? '',
+			sms_consent: Boolean(p?.sms_consent_at),
+			role: p?.role ?? 'employe',
+			home_site: p?.home_site ?? auth.sites[0]?.id ?? 1,
+			weekly_base: Number(p?.weekly_base ?? 35),
+			manager_level: p?.manager_level ?? 'lecture'
+		};
+		dlg?.showModal();
+	}
+
+	async function submitForm(e: SubmitEvent) {
+		e.preventDefault();
+		formError = '';
+		const phone = form.phone.trim() ? normalizePhone(form.phone) : null;
+		if (form.phone.trim() && !phone) return (formError = 'Numéro de téléphone invalide.');
+		if (!form.email.trim() && !phone) return (formError = 'Renseignez un e-mail ou un téléphone pour pouvoir inviter la personne.');
+		const existing = people.find((p) => p.id === editId);
+		const input: PersonInput = {
+			full_name: form.full_name.trim(),
+			email: form.email.trim().toLowerCase() || null,
+			phone,
+			sms_consent_at: form.sms_consent && phone ? (existing?.sms_consent_at ?? new Date().toISOString()) : null,
+			role: form.role,
+			home_site: form.role === 'gerant' ? form.home_site || null : form.home_site,
+			weekly_base: Math.max(0, Math.min(60, Number(form.weekly_base) || 0)),
+			manager_level: form.role === 'responsable' ? form.manager_level : null
+		};
+		saving = true;
+		try {
+			await savePerson(editId, input);
+			dlg?.close();
+			info = editId ? 'Fiche enregistrée.' : `${input.full_name} a été ajouté(e). Pensez à l'inviter.`;
+			await load();
+		} catch (err) {
+			formError = (err as Error).message;
+		} finally {
+			saving = false;
+		}
+	}
+
+	// --- Actions sur l'accès
+	let confirmDlg = $state<HTMLDialogElement>();
+	let toRemove = $state<Person | null>(null);
+	let acting = $state<string | null>(null);
+
+	async function act(action: 'inviter' | 'retirer' | 'reactiver', p: Person) {
+		acting = p.id;
+		error = '';
+		info = '';
+		try {
+			const r = await teamAction(action, p.id);
+			info =
+				action === 'inviter'
+					? `Invitation envoyée à ${p.full_name} par ${r.canal === 'sms' ? 'SMS' : 'e-mail'}.`
+					: action === 'retirer'
+						? `${p.full_name} a été retiré(e) : son accès est coupé.`
+						: `${p.full_name} a de nouveau accès.`;
+			await load();
+		} catch (err) {
+			error = (err as Error).message;
+		} finally {
+			acting = null;
+		}
+	}
+
+	function askRemove(p: Person) {
+		toRemove = p;
+		confirmDlg?.showModal();
+	}
+
+	// --- Points de vente
+	let siteNames = $state<Record<number, string>>({});
+	$effect(() => {
+		siteNames = Object.fromEntries(auth.sites.map((s) => [s.id, s.name]));
+	});
+	async function saveSite(id: number) {
+		const name = (siteNames[id] ?? '').trim();
+		if (!name || name === auth.siteName(id)) return;
+		try {
+			await renameSite(id, name);
+			await auth.refresh();
+			info = 'Point de vente renommé.';
+		} catch (err) {
+			error = (err as Error).message;
+		}
+	}
+</script>
+
+<h2>Équipe et droits</h2>
+{#if error}<p class="err" role="alert">{error}</p>{/if}
+{#if info}<p class="ok" role="status">{info}</p>{/if}
+
+<div class="card">
+	<div class="row" style="align-items:center">
+		<label style="flex:2"><input type="checkbox" bind:checked={showInactive} /> Afficher les personnes retirées</label>
+		<div style="flex:0;text-align:right"><button class="p" onclick={() => openForm(null)}>Ajouter une personne</button></div>
+	</div>
+	{#if loading}
+		<p class="note">Chargement…</p>
+	{:else}
+		<div class="scroll">
+			<table>
+				<thead>
+					<tr><th>Nom</th><th>Rôle</th><th>Point de vente</th><th>Base</th><th>Accès</th><th></th></tr>
+				</thead>
+				<tbody>
+					{#each visible as p (p.id)}
+						<tr>
+							<td><b>{p.full_name}</b><br /><small class="note">{p.email ?? p.phone ?? 'sans coordonnées'}</small></td>
+							<td>
+								{ROLE_LABEL[p.role]}
+								{#if p.role === 'responsable'}
+									<br /><span class="tag on">{p.manager_level === 'modification' ? 'Modification' : 'Lecture seule'}</span>
+								{/if}
+							</td>
+							<td>{p.role === 'gerant' ? 'Tous' : auth.siteName(p.home_site)}</td>
+							<td>{p.weekly_base} h</td>
+							<td>
+								{#if !p.active}<span class="tag off">Retiré</span>
+								{:else if p.auth_user_id}<span class="tag">Invité</span>
+								{:else}<span class="tag">Pas encore invité</span>{/if}
+							</td>
+							<td style="white-space:nowrap">
+								{#if p.active}
+									<button onclick={() => openForm(p)}>Modifier</button>
+									{#if p.id !== auth.me?.id}
+										<button disabled={acting === p.id} onclick={() => act('inviter', p)}>
+											{p.auth_user_id ? 'Renvoyer le lien' : 'Inviter'}
+										</button>
+										<button class="d" disabled={acting === p.id} onclick={() => askRemove(p)}>Retirer</button>
+									{/if}
+								{:else}
+									<button disabled={acting === p.id} onclick={() => act('reactiver', p)}>Réactiver</button>
+								{/if}
+							</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{/if}
+</div>
+
+<div class="card">
+	<h3 style="margin-top:0">Points de vente</h3>
+	{#each auth.sites as s (s.id)}
+		<div class="row" style="margin-bottom:8px">
+			<input aria-label="Nom du point de vente {s.id}" bind:value={siteNames[s.id]} onchange={() => saveSite(s.id)} />
+		</div>
+	{/each}
+</div>
+
+<dialog bind:this={dlg}>
+	<form onsubmit={submitForm}>
+		<h3 style="margin:0">{editId ? 'Modifier la fiche' : 'Ajouter une personne'}</h3>
+		<label class="f" for="fn">Nom et prénom</label>
+		<input class="full" id="fn" required maxlength="100" bind:value={form.full_name} />
+		<label class="f" for="fe">E-mail</label>
+		<input class="full" id="fe" type="email" bind:value={form.email} />
+		<label class="f" for="fp">Téléphone portable (pour un employé sans e-mail)</label>
+		<input class="full" id="fp" type="tel" bind:value={form.phone} placeholder="06 12 34 56 78" />
+		{#if form.phone.trim()}
+			<label style="display:block;margin-top:8px;font-size:14px">
+				<input type="checkbox" bind:checked={form.sms_consent} /> La personne accepte de recevoir des SMS (codes de connexion, avis de secours)
+			</label>
+		{/if}
+		<div class="row">
+			<div>
+				<label class="f" for="fr">Rôle</label>
+				<select class="full" id="fr" bind:value={form.role}>
+					<option value="employe">Employé</option>
+					<option value="responsable">Responsable de point de vente</option>
+					<option value="gerant">Gérant</option>
+				</select>
+			</div>
+			<div>
+				<label class="f" for="fs">Point de vente de rattachement</label>
+				<select class="full" id="fs" bind:value={form.home_site}>
+					{#if form.role === 'gerant'}<option value={null}>Aucun</option>{/if}
+					{#each auth.sites as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+				</select>
+			</div>
+		</div>
+		{#if form.role === 'responsable'}
+			<label class="f" for="fl">Niveau d'accès</label>
+			<select class="full" id="fl" bind:value={form.manager_level}>
+				<option value="lecture">Lecture seule</option>
+				<option value="modification">Lecture et modification du planning de son point de vente</option>
+			</select>
+		{/if}
+		<label class="f" for="fb">Base hebdomadaire (heures)</label>
+		<input id="fb" type="number" min="0" max="60" step="0.5" bind:value={form.weekly_base} />
+		{#if formError}<p class="err" role="alert">{formError}</p>{/if}
+		<div class="acts">
+			<button type="button" onclick={() => dlg?.close()}>Annuler</button>
+			<button class="p" type="submit" disabled={saving}>Enregistrer</button>
+		</div>
+	</form>
+</dialog>
+
+<dialog bind:this={confirmDlg}>
+	<p style="margin:0">
+		Retirer <b>{toRemove?.full_name}</b> ? Son accès est coupé immédiatement et ses services à venir sont supprimés.
+		L'historique est conservé.
+	</p>
+	<div class="acts">
+		<button onclick={() => confirmDlg?.close()}>Annuler</button>
+		<button
+			class="d"
+			onclick={() => {
+				confirmDlg?.close();
+				if (toRemove) act('retirer', toRemove);
+			}}>Retirer</button
+		>
+	</div>
+</dialog>
