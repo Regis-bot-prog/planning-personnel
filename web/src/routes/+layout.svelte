@@ -5,11 +5,13 @@
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
 	import { configured } from '#lib/supabase.js';
+	import { push } from '#lib/push.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	auth.start();
+	push.start();
 
 	const PUBLIC = ['/connexion'];
 	const GERANT_ONLY = ['/equipe'];
@@ -47,7 +49,7 @@
 			{#each links as l (l.href)}
 				<a href={l.href} aria-current={page.url.pathname === l.href ? 'page' : undefined}>{l.label}</a>
 			{/each}
-			<button class="link" onclick={() => auth.signOut()}>Se déconnecter</button>
+			<button class="link" onclick={() => (push.clearCache(), auth.signOut())}>Se déconnecter</button>
 		</nav>
 	{/if}
 </header>

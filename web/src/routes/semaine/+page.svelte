@@ -6,6 +6,7 @@
 	import { DAYS, dayMonth, todayParis, weekDays, weekFromParam } from '#lib/week.js';
 	import { TYPES, hhmm, type Shift } from '#lib/rules.js';
 	import WeekNav from '#lib/WeekNav.svelte';
+	import NotifyBanner from '#lib/NotifyBanner.svelte';
 
 	// Vue de l'employé : uniquement son planning, et seulement les semaines publiées
 	// (la base ne lui renvoie rien d'autre).
@@ -37,6 +38,7 @@
 	const time = (s: Shift) => (s.kind === 'conge' ? 'Toute la journée' : `${hhmm(s.start_time)} – ${hhmm(s.end_time)}`);
 </script>
 
+<NotifyBanner />
 <WeekNav {monday} />
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 

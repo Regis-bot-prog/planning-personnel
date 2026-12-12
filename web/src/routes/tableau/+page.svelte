@@ -7,6 +7,7 @@
 	import { canEditShift, canPlace, canWrite, gridPeople, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
 	import { frenchError } from '#lib/supabase.js';
 	import WeekNav from '#lib/WeekNav.svelte';
+	import NotifyBanner from '#lib/NotifyBanner.svelte';
 	import DayEditor from '#lib/DayEditor.svelte';
 
 	// Tableau employés × jours pour le gérant et les responsables.
@@ -91,6 +92,7 @@
 		s.kind === 'conge' ? 'Congé' : `${hhmm(s.start_time)}–${hhmm(s.end_time)}`;
 </script>
 
+<NotifyBanner />
 <WeekNav {monday} />
 <p class="note noprint">
 	{#if isGerant}

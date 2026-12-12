@@ -12,7 +12,7 @@ PSQL=(psql -X -q -h /tmp -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -f "$ROOT/supabase/tests/00_local_supabase_stub.sql"
 for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f"; done
 "${PSQL[@]}" -f "$ROOT/supabase/tests/01_helpers.sql" -f "$ROOT/supabase/tests/02_seed.sql"
-OUT="$("${PSQL[@]}" -t -f "$ROOT/supabase/tests/03_access_rules.sql" 2>&1)" || true
+OUT="$("${PSQL[@]}" -t -f "$ROOT/supabase/tests/03_access_rules.sql" -f "$ROOT/supabase/tests/04_notifications.sql" 2>&1)" || true
 echo "$OUT" | sed -e 's/^psql:[^ ]* NOTICE:  //' -e '/^ *$/d' | grep -v -E '^ *(\||$)' || true
 PASS=$(grep -c 'PASS:' <<<"$OUT" || true); FAIL=$(grep -c -E 'FAIL:|ERROR:' <<<"$OUT" || true)
 echo "== $PASS réussis, $FAIL échoués"
