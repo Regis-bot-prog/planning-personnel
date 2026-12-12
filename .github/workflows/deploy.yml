@@ -92,10 +92,11 @@ jobs:
     needs: supabase
     runs-on: ubuntu-latest
     env:
-      OVH_FTP_HOST: ${{ vars.OVH_FTP_HOST }}
-      OVH_FTP_USER: ${{ secrets.OVH_FTP_USER }}
+      OVH_FTP_HOST: ${{ vars.OVH_FTP_HOST || 'ftp.cluster131.hosting.ovh.net' }}
+      OVH_FTP_USER: ${{ secrets.OVH_FTP_USER || 'maxipie-planning' }}
       OVH_FTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
-      OVH_FTP_DIR: ${{ vars.OVH_FTP_DIR || 'planning' }}
+      # L'utilisateur FTP dédié a pour racine le dossier « planning » de l'hébergement.
+      OVH_FTP_DIR: ${{ vars.OVH_FTP_DIR || '.' }}
       VAPID_SEED: ${{ secrets.VAPID_SEED }}
     steps:
       - id: ok
