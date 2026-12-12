@@ -1,14 +1,216 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { ROLE_LABEL } from '#lib/types.js';
+	import { STATUS_LABEL, loadWeek, publishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
+	import { formatHours, weekTotals } from '#lib/hours.js';
+	import { DAYS, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
+	import { canEditShift, canPlace, canWrite, gridPeople, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
+	import { frenchError } from '#lib/supabase.js';
+	import WeekNav from '#lib/WeekNav.svelte';
+	import DayEditor from '#lib/DayEditor.svelte';
+
+	// Tableau employés × jours pour le gérant et les responsables.
+	const monday = $derived(weekFromParam(page.url.searchParams.get('semaine')));
+	let data = $state<WeekData | null>(null);
+	let error = $state('');
+	let info = $state('');
+
+	async function load(m = monday) {
+		try {
+			const d = await loadWeek(m);
+			if (m === monday) data = d;
+			error = '';
+		} catch (e) {
+			error = frenchError((e as Error).message);
+		}
+	}
+	$effect(() => {
+		load(monday);
+	});
+	$effect(() => watchChanges(() => load()));
+
+	const me = $derived(auth.me);
+	const isGerant = $derived(me?.role === 'gerant');
+	const isResp = $derived(me?.role === 'responsable');
+	// Filtre par point de vente : libre pour le gérant, verrouillé pour un responsable.
+	let gerantFilter = $state<number | null>(null);
+	const filter = $derived(isResp ? (me?.home_site ?? null) : gerantFilter);
+
+	const shifts = $derived(data?.shifts ?? []);
+	const rows = $derived(gridPeople(me, data?.people ?? [], shifts, isResp ? null : filter));
+	const of = (p: PersonRow, day: string) => shifts.filter((s) => s.person_id === p.id && s.day === day);
+	const timed = (list: Shift[]) => list.map((s) => ({ start: s.start_time, end: s.end_time, site: s.site_id }));
+	const totalsOf = (p: PersonRow) => weekTotals(timed(shifts.filter((s) => s.person_id === p.id)), p.weekly_base, filter);
+
+	// Statut de la semaine par point de vente (absence de ligne = brouillon).
+	const statusOf = (site: number): WeekStatus => data?.weeks.find((w) => w.site_id === site)?.status ?? 'brouillon';
+	const statusSites = $derived(isResp ? auth.sites.filter((s) => s.id === me?.home_site) : auth.sites);
+	const pubSite = (p: PersonRow, s: Shift) => s.site_id ?? p.home_site;
+	const dayPublished = (p: PersonRow, list: Shift[]) =>
+		list.some((s) => { const site = pubSite(p, s); return site != null && statusOf(site) === 'publiee'; }) ||
+		(list.length === 0 && filter != null && statusOf(filter) === 'publiee');
+
+	// Édition
+	let editing = $state<{ person: PersonRow; day: string } | null>(null);
+	function clickable(p: PersonRow, day: string) {
+		const list = of(p, day);
+		return canWrite(me) && (list.some((s) => canEditShift(me, p, s)) || canPlace(me, p, list.filter((s) => !canEditShift(me, p, s))));
+	}
+
+	// Soumission / publication
+	let confirm = $state<{ action: 'submit' | 'publish'; site: number } | null>(null);
+	let confirmDlg = $state<HTMLDialogElement>();
+	let busy = $state(false);
+	function ask(action: 'submit' | 'publish', site: number) {
+		confirm = { action, site };
+		confirmDlg?.showModal();
+	}
+	async function doConfirm() {
+		if (!confirm) return;
+		busy = true;
+		error = info = '';
+		const { action, site } = confirm;
+		try {
+			if (action === 'submit') await submitWeek(site, monday);
+			else await publishWeek(site, monday);
+			info =
+				action === 'submit'
+					? 'Semaine soumise : le gérant est prévenu.'
+					: `Semaine publiée pour ${auth.siteName(site)} : chaque employé concerné va être prévenu.`;
+			await load();
+		} catch (e) {
+			error = frenchError((e as Error).message);
+		} finally {
+			busy = false;
+			confirmDlg?.close();
+		}
+	}
+
+	const today = todayParis();
+	const cellText = (s: Shift) =>
+		s.kind === 'conge' ? 'Congé' : `${hhmm(s.start_time)}–${hhmm(s.end_time)}`;
 </script>
 
-<div class="card">
-	<h2 style="margin-top:0">Bonjour {auth.me?.full_name}</h2>
-	<p class="note">
-		{auth.me ? ROLE_LABEL[auth.me.role] : ''}{auth.me?.role === 'responsable'
-			? ` · ${auth.siteName(auth.me.home_site)} · ${auth.me.manager_level === 'modification' ? 'lecture et modification' : 'lecture seule'}`
-			: ''}
-	</p>
-	<p class="note">Le tableau du planning s'affichera ici (étape « planning » en cours de construction).</p>
+<WeekNav {monday} />
+<p class="note noprint">
+	{#if isGerant}
+		Touchez une case pour créer, modifier ou supprimer les services (2 par jour maximum, avec coupure).
+	{:else if isResp && me?.manager_level === 'modification'}
+		{auth.siteName(me?.home_site)} : vos employés et ceux des autres points de vente qui viennent travailler chez vous cette semaine. Vous modifiez uniquement les services de votre point de vente ; les autres apparaissent en clair.
+	{:else if isResp}
+		{auth.siteName(me?.home_site)} : consultation seule.
+	{/if}
+</p>
+
+<div class="status noprint">
+	{#each statusSites as s (s.id)}
+		{@const st = statusOf(s.id)}
+		<div class="chip">
+			<span>{s.name} :</span> <b class="st-{st}">{STATUS_LABEL[st]}</b>
+			{#if isGerant && st !== 'publiee'}
+				<button class="p" onclick={() => ask('publish', s.id)}>Valider et publier</button>
+			{:else if isResp && canWrite(me) && st !== 'publiee'}
+				<button class="p" onclick={() => ask('submit', s.id)}>{st === 'soumise' ? 'Soumettre à nouveau' : 'Soumettre au gérant'}</button>
+			{/if}
+		</div>
+	{/each}
+	{#if isGerant}
+		<label style="margin-left:auto;font-size:13px;color:var(--mute)">
+			Point de vente
+			<select bind:value={gerantFilter}>
+				<option value={null}>Tous les points de vente</option>
+				{#each auth.sites as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+			</select>
+		</label>
+		<button onclick={() => window.print()}>Imprimer / PDF</button>
+	{/if}
 </div>
+
+{#if error}<p class="err" role="alert">{error}</p>{/if}
+{#if info}<p class="ok" role="status">{info}</p>{/if}
+
+{#if data}
+	<div class="grid">
+		<table>
+			<thead>
+				<tr>
+					<th>Employé</th>
+					{#each weekDays(monday) as d, i (d)}<th class:today={d === today}>{DAYS[i]} {dayNum(d)}</th>{/each}
+					<th>{filter != null ? `Heures ${auth.siteName(filter)}` : 'Total / heures sup.'}</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each rows as p (p.id)}
+					{@const t = totalsOf(p)}
+					<tr>
+						<td class="who">
+							<b>{p.full_name}</b>
+							<small>{auth.siteName(p.home_site) || 'Gérant'} · base {formatHours(p.weekly_base)}</small>
+						</td>
+						{#each weekDays(monday) as d (d)}
+							{@const list = of(p, d)}
+							{@const shown = isGerant && filter != null ? list.filter((s) => s.site_id === filter) : list}
+							<td class="c">
+								<button
+									class="cell"
+									class:has={shown.length > 0}
+									disabled={!clickable(p, d)}
+									aria-label="{p.full_name}, {DAYS[weekDays(monday).indexOf(d)]}"
+									onclick={() => (editing = { person: p, day: d })}
+								>
+									{#each shown as s (s.id)}
+										<span class="sv t-{s.kind}" class:other={isResp && s.site_id !== filter && s.kind !== 'conge'}>
+											{cellText(s)}{#if s.site_id}<br />{auth.siteName(s.site_id)}{/if}
+										</span>
+									{:else}
+										{clickable(p, d) ? '+' : ''}
+									{/each}
+								</button>
+							</td>
+						{/each}
+						<td>
+							{formatHours(t.shown)}
+							{#if filter != null && t.all !== t.shown}<br /><small class="note">{formatHours(t.all)} au total</small>{/if}
+							{#if (filter == null || isResp) && t.overtime > 0}<br /><b class="ot">+{formatHours(t.overtime)} sup.</b>{/if}
+						</td>
+					</tr>
+				{:else}
+					<tr><td colspan="9" class="note">Personne à afficher cette semaine.</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+{:else if !error}
+	<p class="note">Chargement…</p>
+{/if}
+
+{#if editing}
+	{@const e = editing}
+	<DayEditor
+		person={e.person}
+		day={e.day}
+		shifts={of(e.person, e.day)}
+		published={dayPublished(e.person, of(e.person, e.day))}
+		onclose={() => (editing = null)}
+		onsaved={() => {
+			info = '';
+			load();
+		}}
+	/>
+{/if}
+
+<dialog bind:this={confirmDlg}>
+	{#if confirm}
+		<p style="margin:0">
+			{#if confirm.action === 'publish'}
+				Publier la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Les employés concernés la verront et seront prévenus.
+			{:else}
+				Soumettre la {weekTitle(monday).toLowerCase()} au gérant pour validation ?
+			{/if}
+		</p>
+		<div class="acts">
+			<button onclick={() => confirmDlg?.close()}>Annuler</button>
+			<button class="p" disabled={busy} onclick={doConfirm}>{confirm.action === 'publish' ? 'Publier' : 'Soumettre'}</button>
+		</div>
+	{/if}
+</dialog>

@@ -1,0 +1,163 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { auth } from './auth.svelte.js';
+	import { saveDay } from './planning.js';
+	import { frenchError } from './supabase.js';
+	import { TYPES, canEditShift, canPlace, hhmm, validateDay, type DraftShift, type Kind, type PersonRow, type Shift } from './rules.js';
+	import { longDay } from './week.js';
+
+	// Fenêtre d'édition d'une journée : 2 services maximum (coupure), congé seul.
+	// Pour un responsable, les services d'un autre point de vente restent affichés en lecture.
+	let {
+		person,
+		day,
+		shifts,
+		published,
+		onclose,
+		onsaved
+	}: {
+		person: PersonRow;
+		day: string;
+		shifts: Shift[];
+		published: boolean;
+		onclose: () => void;
+		onsaved: () => void;
+	} = $props();
+
+	let dlg = $state<HTMLDialogElement>();
+	const me = $derived(auth.me);
+	const isResp = $derived(me?.role === 'responsable');
+	// Calculés une fois à l'ouverture.
+	const init = untrack(() => ({ shifts, person }));
+	const readonly = init.shifts.filter((s) => !canEditShift(auth.me, init.person, s));
+	const editable = init.shifts.filter((s) => canEditShift(auth.me, init.person, s));
+	const placeable = canPlace(auth.me, init.person, readonly) || editable.length > 0;
+	const slots = Math.max(0, 2 - readonly.length);
+
+	type Block = { kind: Kind | ''; start: string; end: string; site: number | null };
+	const defaultSite = () => (auth.me?.role === 'responsable' ? auth.me.home_site : person.home_site ?? auth.sites[0]?.id ?? 1);
+	let blocks = $state<Block[]>(
+		Array.from({ length: slots }, (_, i) => {
+			const s = editable[i];
+			return s
+				? { kind: s.kind, start: hhmm(s.start_time), end: hhmm(s.end_time), site: s.site_id ?? defaultSite() }
+				: { kind: '', start: '', end: '', site: defaultSite() };
+		})
+	);
+	let error = $state('');
+	let busy = $state(false);
+	let confirmDelete = $state(false);
+
+	$effect(() => {
+		dlg?.showModal();
+	});
+
+	function setKind(b: Block, k: Kind | '') {
+		b.kind = k;
+		if (k && k !== 'conge') {
+			b.start = TYPES[k].start;
+			b.end = TYPES[k].end;
+		}
+	}
+
+	// Un responsable ne peut poser un congé qu'à ses propres employés.
+	const kindOptions = $derived(
+		(Object.keys(TYPES) as Kind[]).filter((k) => k !== 'conge' || !isResp || person.home_site === me?.home_site)
+	);
+
+	async function save(list: DraftShift[]) {
+		error = '';
+		const all = [
+			...readonly.map((s) => ({ kind: s.kind, start: s.start_time, end: s.end_time, site: s.site_id })),
+			...list
+		];
+		const msg = validateDay(all);
+		if (msg) return (error = msg);
+		busy = true;
+		try {
+			await saveDay(person.id, day, list);
+			onsaved();
+			dlg?.close();
+		} catch (e) {
+			error = frenchError((e as Error).message);
+		} finally {
+			busy = false;
+		}
+	}
+
+	function submit(e: SubmitEvent) {
+		e.preventDefault();
+		let list: DraftShift[] = blocks
+			.filter((b) => b.kind)
+			.map((b) => ({ kind: b.kind as Kind, start: b.start, end: b.end, site: b.kind === 'conge' ? null : b.site }));
+		if (list.some((s) => s.kind === 'conge')) list = [{ kind: 'conge', start: '', end: '', site: null }];
+		save(list);
+	}
+</script>
+
+<dialog bind:this={dlg} onclose={onclose}>
+	<h3 style="margin:0 0 4px">{person.full_name}</h3>
+	<p class="note" style="margin:0">{longDay(day)}</p>
+
+	{#each readonly as s (s.id)}
+		<div class="ro">
+			<b>{TYPES[s.kind].label}</b>
+			{s.kind === 'conge' ? '· toute la journée' : `· ${hhmm(s.start_time)} – ${hhmm(s.end_time)} · ${auth.siteName(s.site_id)}`}
+			<br /><small>Service d'un autre point de vente : non modifiable.</small>
+		</div>
+	{/each}
+
+	{#if !placeable || slots === 0}
+		<p class="note" style="margin-top:12px">
+			{readonly.some((s) => s.kind === 'conge')
+				? 'Cette personne est en congé ce jour-là.'
+				: slots === 0
+					? 'La journée compte déjà 2 services.'
+					: 'Cette personne travaille ce jour-là dans son point de vente de rattachement : vous ne pouvez pas la placer chez vous.'}
+		</p>
+		<div class="acts"><button onclick={() => dlg?.close()}>Fermer</button></div>
+	{:else}
+		<form onsubmit={submit}>
+			{#each blocks as b, i (i)}
+				<div class="blk">
+					<label class="f" for="ty{i}">Service {readonly.length + i + 1}</label>
+					<select class="full" id="ty{i}" value={b.kind} onchange={(e) => setKind(b, e.currentTarget.value as Kind | '')}>
+						<option value="">Aucun</option>
+						{#each kindOptions as k (k)}<option value={k}>{TYPES[k].label}</option>{/each}
+					</select>
+					{#if b.kind && b.kind !== 'conge'}
+						<div class="row">
+							<div><label class="f" for="st{i}">Début</label><input class="full" type="time" id="st{i}" required bind:value={b.start} /></div>
+							<div><label class="f" for="en{i}">Fin</label><input class="full" type="time" id="en{i}" required bind:value={b.end} /></div>
+						</div>
+						<label class="f" for="pl{i}">Point de vente</label>
+						<select class="full" id="pl{i}" bind:value={b.site} disabled={isResp}>
+							{#each auth.sites as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+						</select>
+					{/if}
+				</div>
+			{/each}
+			{#if slots === 2}
+				<p class="note" style="margin:10px 0 0">Pour une coupure, renseignez le service 1 (midi) et le service 2 (soir). Un service qui finit après minuit est compté jusqu'au lendemain.</p>
+			{/if}
+			{#if published}<p class="note" style="margin:10px 0 0">Semaine publiée : la personne et le gérant seront prévenus du changement.</p>{/if}
+			{#if error}<p class="err" role="alert">{error}</p>{/if}
+
+			{#if confirmDelete}
+				<div class="ro">
+					Supprimer {editable.length > 1 ? 'les services' : 'le service'} de cette journée ?
+					<div class="acts" style="margin-top:8px">
+						<button type="button" onclick={() => (confirmDelete = false)}>Non</button>
+						<button type="button" class="d" disabled={busy} onclick={() => save([])}>Oui, supprimer</button>
+					</div>
+				</div>
+			{:else}
+				<div class="acts">
+					{#if editable.length}<button type="button" class="d" onclick={() => (confirmDelete = true)}>Supprimer</button>{/if}
+					<button type="button" onclick={() => dlg?.close()}>Annuler</button>
+					<button class="p" type="submit" disabled={busy}>Enregistrer</button>
+				</div>
+			{/if}
+		</form>
+	{/if}
+</dialog>

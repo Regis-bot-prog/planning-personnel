@@ -1,0 +1,178 @@
+// Parcours d'essai dans Chrome contre la base locale (scripts/local-stack/start.sh + vite preview).
+// NODE_PATH doit pointer vers un dossier contenant playwright.
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(process.env.NODE_PATH ? process.env.NODE_PATH + '/' : import.meta.url)('playwright');
+import crypto from 'node:crypto';
+
+const SECRET = 'local-only-secret-not-for-production-0123456789';
+const APP = process.env.APP ?? 'http://localhost:4173';
+const OUT = process.env.OUT ?? '/tmp/e2e-shots';
+const W = '2026-12-14';
+const users = { G: 'a0000000-0000-0000-0000-000000000001', R1: 'a0000000-0000-0000-0000-000000000002', R2: 'a0000000-0000-0000-0000-000000000003', E1: 'a0000000-0000-0000-0000-000000000011', E3: 'a0000000-0000-0000-0000-000000000013' };
+
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+function jwt(sub) {
+	const now = Math.floor(Date.now() / 1000);
+	const h = b64({ alg: 'HS256', typ: 'JWT' }), p = b64({ sub, role: 'authenticated', aud: 'authenticated', iat: now, exp: now + 86400 });
+	return `${h}.${p}.${crypto.createHmac('sha256', SECRET).update(`${h}.${p}`).digest('base64url')}`;
+}
+let failures = 0;
+const check = (cond, label) => { console.log((cond ? 'PASS: ' : 'FAIL: ') + label); if (!cond) failures++; };
+
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+async function as(who, width = 1200) {
+	const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'fr-FR', timezoneId: 'Europe/Paris' });
+	const token = jwt(users[who]);
+	const session = { access_token: token, refresh_token: 'x', token_type: 'bearer', expires_in: 86400,
+		expires_at: Math.floor(Date.now() / 1000) + 86400, user: { id: users[who], aud: 'authenticated', role: 'authenticated', email: 'x@test' } };
+	await ctx.addInitScript((s) => localStorage.setItem('sb-localhost-auth-token', s), JSON.stringify(session));
+	const page = await ctx.newPage();
+	page.on('pageerror', (e) => { console.log('ERREUR JS', who, e.message); failures++; });
+	return page;
+}
+const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: name }).locator('td.c').nth(dayIdx).innerText();
+
+// --- Non connecté -> connexion
+{
+	const ctx = await browser.newContext(); const page = await ctx.newPage();
+	await page.goto(APP + '/tableau'); await page.waitForURL('**/connexion');
+	check(await page.getByRole('heading', { name: 'Connexion' }).isVisible(), 'Non connecté : redirigé vers la connexion');
+	await page.screenshot({ path: `${OUT}/0-connexion.png` });
+}
+
+// --- Gérant
+{
+	const page = await as('G');
+	await page.goto(`${APP}/?semaine=${W}`);
+	await page.waitForURL('**/tableau**');
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByText('E1 Centre').waitFor();
+	check((await page.locator('tbody tr').count()) === 6, 'Gérant : 6 lignes (2 resp + 4 employés)');
+	check((await cellText(page, 'E1 Centre', 1)).includes('Gare'), 'Gérant : voit le service de E1 à la Gare');
+	await page.screenshot({ path: `${OUT}/1-gerant-tableau.png`, fullPage: true });
+	await page.getByRole('combobox').selectOption({ label: 'Gare' });
+	check((await page.locator('tbody tr').count()) === 2, 'Filtre Gare : E1 et E3 seulement');
+	await page.screenshot({ path: `${OUT}/2-gerant-filtre-gare.png`, fullPage: true });
+	await page.getByRole('combobox').selectOption({ label: 'Tous les points de vente' });
+	// Créer une coupure pour E2 vendredi (jour 4)
+	await page.getByRole('button', { name: 'E2 Centre, Ven' }).click();
+	await page.locator('#ty0').selectOption('midi');
+	await page.locator('#ty1').selectOption('soir');
+	await page.locator('#pl1').selectOption({ label: 'Université' });
+	await page.screenshot({ path: `${OUT}/3-gerant-edition.png` });
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.waitForTimeout(800);
+	const ven = await cellText(page, 'E2 Centre', 4);
+	check(ven.includes('11:30–15:00') && ven.includes('Université'), 'Gérant : coupure enregistrée (Centre + Université)');
+	// Chevauchement refusé
+	await page.getByRole('button', { name: 'E2 Centre, Sam' }).click();
+	await page.locator('#ty0').selectOption('midi');
+	await page.locator('#ty1').selectOption('continu');
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	check(await page.getByText('se chevauchent').isVisible(), 'Gérant : chevauchement signalé');
+	await page.getByRole('button', { name: 'Annuler' }).click();
+	// Suppression avec confirmation
+	await page.getByRole('button', { name: 'E2 Centre, Ven' }).click();
+	await page.getByRole('button', { name: 'Supprimer' }).click();
+	check(await page.getByText('Oui, supprimer').isVisible(), 'Suppression : confirmation demandée');
+	await page.getByRole('button', { name: 'Oui, supprimer' }).click();
+	await page.waitForTimeout(800);
+	check((await cellText(page, 'E2 Centre', 4)).trim() === '+', 'Suppression effectuée');
+	// Publier la Gare
+	await page.locator('.chip', { hasText: 'Gare' }).getByRole('button', { name: 'Valider et publier' }).click();
+	await page.getByRole('button', { name: 'Publier', exact: true }).click();
+	await page.waitForTimeout(800);
+	check(await page.locator('.chip', { hasText: 'Gare' }).getByText('Publiée').isVisible(), 'Gérant : semaine de la Gare publiée');
+	await page.screenshot({ path: `${OUT}/4-gerant-publie.png`, fullPage: true });
+	await page.context().close();
+}
+
+// --- Responsable Centre (modification)
+{
+	const page = await as('R1');
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByText('E1 Centre').waitFor();
+	const names = await page.locator('tbody td.who b').allInnerTexts();
+	check(names.includes('E3 Gare') && !names.includes('E4 Univ'), 'Resp : voit E3 (vient chez lui), pas E4');
+	check(await page.getByRole('button', { name: 'E3 Gare, Lun' }).isDisabled(), 'Resp : case de E3 le lundi (jour à la Gare) non modifiable');
+	check(!(await page.getByRole('button', { name: 'E3 Gare, Ven' }).isDisabled()), 'Resp : peut placer E3 un jour libre');
+	check(await page.getByRole('combobox').count() === 0, 'Resp : pas de choix de point de vente (filtre verrouillé)');
+	await page.getByRole('button', { name: 'E3 Gare, Ven' }).click();
+	check(await page.locator('#ty0 option[value="conge"]').count() === 0, 'Resp : pas de congé pour un employé d’un autre point');
+	check(await page.locator('#ty0').isVisible(), 'Resp : fenêtre d’édition ouverte');
+	await page.locator('#ty0').selectOption('soir');
+	check(await page.locator('#pl0').isDisabled(), 'Resp : point de vente verrouillé sur le sien');
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.waitForTimeout(800);
+	check((await cellText(page, 'E3 Gare', 4)).includes('Centre-ville'), 'Resp : E3 placé au Centre-ville vendredi');
+	// Employé du Centre avec un service à la Gare : service Gare en lecture seule
+	await page.getByRole('button', { name: 'E1 Centre, Mar' }).click();
+	check(await page.getByText('non modifiable').isVisible(), 'Resp : service Gare de son employé affiché en lecture');
+	await page.getByRole('button', { name: 'Annuler' }).click();
+	await page.screenshot({ path: `${OUT}/5-resp-tableau.png`, fullPage: true });
+	check(await page.getByRole('button', { name: /Soumettre/ }).count() === 0, 'Resp : pas de soumission sur une semaine déjà publiée');
+	await page.getByRole('button', { name: 'Semaine suivante' }).click();
+	await page.locator('.chip').getByRole('button', { name: 'Soumettre au gérant' }).click();
+	await page.getByRole('button', { name: 'Soumettre', exact: true }).click();
+	await page.getByText('Semaine soumise').waitFor({ timeout: 5000 });
+	check(await page.locator('.chip').getByText('Soumise au gérant').isVisible(), 'Resp : semaine suivante soumise au gérant');
+	check(await page.getByRole('button', { name: /publier/i }).count() === 0, 'Resp : aucun bouton de publication');
+	check(await page.getByRole('link', { name: 'Équipe et droits' }).count() === 0, 'Resp : pas d’accès à Équipe et droits');
+	await page.goto(`${APP}/equipe`); await page.waitForURL('**/tableau');
+	check(true, 'Resp : /equipe redirige vers le tableau');
+	await page.context().close();
+}
+
+// --- Responsable Gare (lecture seule)
+{
+	const page = await as('R2');
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByText('E3 Gare').waitFor();
+	check(await page.locator('button.cell:not([disabled])').count() === 0, 'Resp lecture : aucune case modifiable');
+	check(await page.getByRole('button', { name: /Soumettre/ }).count() === 0, 'Resp lecture : pas de soumission');
+	await page.context().close();
+}
+
+// --- Employé (téléphone)
+{
+	const page = await as('E1', 390);
+	await page.goto(`${APP}/?semaine=${W}`);
+	await page.waitForURL('**/semaine**');
+	await page.goto(`${APP}/semaine?semaine=${W}`);
+	await page.getByText('Total de la semaine').waitFor();
+	const txt = await page.locator('main').innerText();
+	check(txt.includes('Midi') && txt.includes('Centre-ville'), 'Employé : voit son service publié du lundi');
+	check(txt.includes('Gare'), 'Employé : voit son service de la Gare (semaine Gare publiée par le gérant)');
+	check(!txt.includes('E2') && !txt.includes('E3'), 'Employé : aucun collègue affiché');
+	await page.screenshot({ path: `${OUT}/6-employe-semaine.png`, fullPage: true });
+	await page.goto(`${APP}/semaine?semaine=2026-12-28`);
+	await page.getByText('pas encore publié').waitFor({ timeout: 5000 }).catch(() => {});
+	check(await page.getByText('pas encore publié').isVisible(), 'Employé : semaine non publiée annoncée comme telle');
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.waitForTimeout(800);
+	check(!(await page.locator('main').innerText()).includes('E2 Centre'), 'Employé : le tableau ne montre aucun collègue même par l’adresse');
+	await page.context().close();
+}
+
+// --- Gérant : écran Équipe et droits
+{
+	const page = await as('G');
+	await page.goto(`${APP}/equipe`);
+	await page.getByText('E4 Univ').waitFor();
+	check(await page.getByText('e1@example.com').isVisible(), 'Équipe : le gérant voit les coordonnées');
+	await page.getByRole('button', { name: 'Ajouter une personne' }).click();
+	await page.locator('#fn').fill('Zoé L’Hôte & Fils');
+	await page.locator('#fe').fill('zoe@example.com');
+	await page.locator('#fr').selectOption('responsable');
+	await page.locator('#fs').selectOption({ label: 'Université' });
+	await page.screenshot({ path: `${OUT}/7-equipe-ajout.png` });
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.getByText('Zoé L’Hôte & Fils').first().waitFor();
+	check(await page.locator('tr', { hasText: 'Zoé' }).getByText('Lecture seule').isVisible(), 'Équipe : nouveau responsable en lecture seule par défaut, nom avec « & » affiché correctement');
+	await page.screenshot({ path: `${OUT}/8-equipe.png`, fullPage: true });
+	await page.context().close();
+}
+
+await browser.close();
+console.log(failures ? `== ${failures} échec(s)` : '== tout est passé');
+process.exit(failures ? 1 : 0);

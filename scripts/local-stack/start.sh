@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Démarre une base locale (migrations + jeu d'essai), PostgREST et le faux Supabase,
+# pour essayer l'application sans compte Supabase. Arrêt : scripts/local-stack/stop.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+PGBIN="${PGBIN:-/usr/lib/postgresql/16/bin}"
+STATE=/tmp/planning-local; PORT=54330
+export JWT_SECRET="local-only-secret-not-for-production-0123456789"
+mkdir -p "$STATE"
+if [ ! -x "$STATE/postgrest" ]; then
+  curl -sSfL https://github.com/PostgREST/postgrest/releases/download/v12.2.3/postgrest-v12.2.3-linux-static-x64.tar.xz | tar xJ -C "$STATE"
+fi
+rm -rf "$STATE/pg"; mkdir -p "$STATE/pg"
+RUNAS=(); [ "$(id -u)" = 0 ] && { chown -R postgres "$STATE/pg"; RUNAS=(runuser -u postgres --); }
+"${RUNAS[@]}" "$PGBIN/initdb" -D "$STATE/pg" -U postgres -A trust >/dev/null
+"${RUNAS[@]}" "$PGBIN/pg_ctl" -D "$STATE/pg" -o "-p $PORT -k /tmp" -l "$STATE/pg/log" -w start >/dev/null
+PSQL=(psql -X -q -h /tmp -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1)
+"${PSQL[@]}" -f "$ROOT/supabase/tests/00_local_supabase_stub.sql"
+for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f"; done
+"${PSQL[@]}" -f "$ROOT/supabase/tests/02_seed.sql"
+cat > "$STATE/pgrst.conf" <<CONF
+db-uri = "postgres://authenticator@/postgres?host=/tmp&port=$PORT"
+db-schemas = "public"
+db-anon-role = "anon"
+jwt-secret = "$JWT_SECRET"
+server-port = 3001
+CONF
+nohup "$STATE/postgrest" "$STATE/pgrst.conf" >"$STATE/pgrst.log" 2>&1 & echo $! >"$STATE/pgrst.pid"
+nohup node "$ROOT/scripts/local-stack/proxy.mjs" >"$STATE/proxy.log" 2>&1 & echo $! >"$STATE/proxy.pid"
+sleep 1
+echo "Base locale prête. Dans web/ : VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=local npm run dev"

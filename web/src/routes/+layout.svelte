@@ -19,9 +19,9 @@
 	$effect(() => {
 		if (!auth.ready) return;
 		const path = page.url.pathname;
-		if (!auth.session && !PUBLIC.includes(path)) goto('/connexion', { replaceState: true });
-		else if (auth.session && path === '/connexion' && auth.me) goto('/', { replaceState: true });
-		else if (auth.me && auth.me.role !== 'gerant' && GERANT_ONLY.includes(path)) goto('/', { replaceState: true });
+		if (!auth.session && !PUBLIC.includes(path)) goto('/connexion', { replace: true });
+		else if (auth.session && path === '/connexion' && auth.me) goto('/', { replace: true });
+		else if (auth.me && auth.me.role !== 'gerant' && GERANT_ONLY.includes(path)) goto('/', { replace: true });
 	});
 
 	const links = $derived(

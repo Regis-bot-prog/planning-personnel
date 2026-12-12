@@ -4,7 +4,7 @@
 
 	// Page d'accueil : chacun arrive directement sur son écran.
 	$effect(() => {
-		if (auth.me) goto(auth.me.role === 'employe' ? '/semaine' : '/tableau', { replaceState: true });
+		if (auth.me) goto(auth.me.role === 'employe' ? '/semaine' : '/tableau', { replace: true });
 	});
 </script>
 

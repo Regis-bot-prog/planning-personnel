@@ -1,0 +1,107 @@
+// Règles du planning côté interface. Elles reprennent celles de la base pour
+// griser ce qui est interdit ; la base reste seule juge (elle refuse de toute façon).
+import type { Me } from './types.js';
+
+export type Kind = 'midi' | 'soir' | 'continu' | 'conge';
+
+export interface Shift {
+	id: string;
+	person_id: string;
+	day: string;
+	slot: number;
+	kind: Kind;
+	start_time: string | null;
+	end_time: string | null;
+	site_id: number | null;
+}
+
+export interface PersonRow {
+	id: string;
+	full_name: string;
+	role: 'employe' | 'responsable' | 'gerant';
+	home_site: number | null;
+	weekly_base: number;
+	active: boolean;
+}
+
+export interface DraftShift {
+	kind: Kind;
+	start: string;
+	end: string;
+	site: number | null;
+}
+
+export const TYPES: Record<Kind, { label: string; start: string; end: string }> = {
+	midi: { label: 'Midi', start: '11:30', end: '15:00' },
+	soir: { label: 'Soir', start: '18:30', end: '23:00' },
+	continu: { label: 'Service continu', start: '09:00', end: '17:00' },
+	conge: { label: 'Congé', start: '', end: '' }
+};
+
+export const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '');
+
+export const canWrite = (me: Me | null) =>
+	!!me && (me.role === 'gerant' || (me.role === 'responsable' && me.manager_level === 'modification'));
+
+/** Le connecté peut-il modifier ou supprimer ce service existant ? */
+export function canEditShift(me: Me | null, person: PersonRow, s: Shift): boolean {
+	if (!me) return false;
+	if (me.role === 'gerant') return true;
+	if (!canWrite(me)) return false;
+	return s.site_id === me.home_site || (s.kind === 'conge' && person.home_site === me.home_site);
+}
+
+/**
+ * Le connecté peut-il placer cette personne ce jour-là ? Un responsable ne place pas
+ * un employé d'un autre point de vente un jour où celui-ci travaille dans son point
+ * de rattachement, ni un jour de congé.
+ */
+export function canPlace(me: Me | null, person: PersonRow, dayShifts: Shift[]): boolean {
+	if (!canWrite(me)) return false;
+	if (me!.role === 'gerant' || person.home_site === me!.home_site) return true;
+	return !dayShifts.some((s) => s.kind === 'conge' || s.site_id === person.home_site);
+}
+
+const mins = (t: string) => {
+	const [h, m] = t.split(':').map(Number);
+	return h * 60 + m;
+};
+
+/** Vérifie une journée complète (services existants gardés + nouveaux). Renvoie un message ou null. */
+export function validateDay(list: { kind: Kind; start: string | null; end: string | null; site: number | null }[]): string | null {
+	if (list.length > 2) return '2 services maximum par jour.';
+	if (list.some((s) => s.kind === 'conge') && list.length > 1) return 'Un congé occupe toute la journée.';
+	for (const s of list) {
+		if (s.kind === 'conge') continue;
+		if (!s.start || !s.end) return 'Renseignez le début et la fin de chaque service.';
+		if (s.start.slice(0, 5) === s.end.slice(0, 5)) return 'Le début et la fin doivent être différents.';
+		if (!s.site) return 'Choisissez le point de vente.';
+	}
+	if (list.length === 2 && list[0].kind !== 'conge' && list[1].kind !== 'conge') {
+		const iv = list.map((s) => {
+			const a = mins(s.start!);
+			let b = mins(s.end!);
+			if (b <= a) b += 1440;
+			return [a, b];
+		});
+		if (iv[0][0] < iv[1][1] && iv[1][0] < iv[0][1]) return 'Les deux services de la journée se chevauchent.';
+	}
+	return null;
+}
+
+/**
+ * Lignes du tableau. Gérant : tout le monde (avec le filtre du prototype : seules les
+ * personnes ayant des heures sur le point choisi). Responsable : ses employés et ceux
+ * qui viennent travailler chez lui cette semaine.
+ */
+export function gridPeople(me: Me | null, people: PersonRow[], shifts: Shift[], filter: number | null): PersonRow[] {
+	if (!me) return [];
+	const active = people.filter((p) => p.active);
+	const worksAt = (p: PersonRow, site: number) => shifts.some((s) => s.person_id === p.id && s.site_id === site);
+	if (me.role === 'responsable') {
+		const site = me.home_site!;
+		return active.filter((p) => (p.home_site === site && p.role !== 'gerant') || worksAt(p, site));
+	}
+	const staff = active.filter((p) => p.role !== 'gerant' || shifts.some((s) => s.person_id === p.id));
+	return filter == null ? staff : staff.filter((p) => worksAt(p, filter));
+}

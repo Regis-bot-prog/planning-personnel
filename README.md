@@ -9,9 +9,10 @@ Prototype d'origine : `docs/prototype-planning.html`
 
 | Étape | État |
 |---|---|
-| Base de données et règles d'accès | Fait, testé en local (70 tests) |
-| Comptes (connexion par lien e-mail / code SMS, écran Équipe et droits) | À faire |
-| Planning (écrans, brouillon / soumission / publication, PDF, PWA) | À faire |
+| Base de données et règles d'accès | Fait, testé en local (74 tests) |
+| Comptes (connexion par lien e-mail / code SMS, écran Équipe et droits) | Fait, pas encore en ligne |
+| Planning (vue employé, tableau, édition, brouillon / soumission / publication, impression PDF) | Fait, essayé dans Chrome sur une base locale |
+| PWA (installation sur l'écran d'accueil) | À faire, avec les notifications |
 | Notifications (push, e-mail, SMS de secours) | À faire |
 
 ## Base de données (`supabase/migrations`)
@@ -32,6 +33,12 @@ Choix par défaut appliqués (questions ouvertes du cahier des charges) : un res
 Remarque pour l'application : la table `people` a des droits par colonne, il faut donc lister les colonnes voulues (pas de `select *`).
 
 ## Tests
+
+- `scripts/test-db.sh` : règles d'accès de la base (ci-dessous).
+- `cd web && npm test` : calcul des heures (mêmes résultats que le prototype), dates, règles d'édition.
+- Essai complet dans Chrome sans compte Supabase : `scripts/local-stack/start.sh` (base locale + PostgREST + faux service de connexion), puis dans `web/` : `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=local npm run build && npx vite preview`, puis `NODE_PATH=$(npm root -g) node scripts/local-stack/e2e.mjs` (Playwright). Arrêt : `scripts/local-stack/stop.sh`.
+
+### Base de données
 
 ```
 scripts/test-db.sh
