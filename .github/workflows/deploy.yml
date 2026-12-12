@@ -122,7 +122,7 @@ jobs:
         if: steps.ok.outputs.go == 'true'
         env:
           # Empreinte SHA256 de la clé SSH du serveur OVH, épinglée après le premier relevé.
-          OVH_SSH_FINGERPRINT: ${{ vars.OVH_SSH_FINGERPRINT || '' }}
+          OVH_SSH_FINGERPRINT: ${{ vars.OVH_SSH_FINGERPRINT || 'SHA256:N4DQHF8Pzfs8s5/QgV8tEx5NgKZeghhkDfpnO+ZG7Fo' }}
         run: |
           sudo apt-get install -y -qq lftp >/dev/null
           mkdir -p ~/.ssh
