@@ -164,7 +164,7 @@
 								{/if}
 							</td>
 							<td>{p.role === 'gerant' ? 'Tous' : auth.siteName(p.home_site)}</td>
-							<td>{p.weekly_base} h</td>
+							<td>{p.role === 'gerant' ? '' : `${p.weekly_base} h`}</td>
 							<td>
 								{#if !p.active}<span class="tag off">Retiré</span>
 								{:else if p.auth_user_id}<span class="tag">Invité</span>
@@ -238,8 +238,10 @@
 				<option value="modification">Lecture et modification du planning de son point de vente</option>
 			</select>
 		{/if}
-		<label class="f" for="fb">Base hebdomadaire (heures)</label>
-		<input id="fb" type="number" min="0" max="60" step="0.5" bind:value={form.weekly_base} />
+		{#if form.role !== 'gerant'}
+			<label class="f" for="fb">Base hebdomadaire (heures)</label>
+			<input id="fb" type="number" min="0" max="60" step="0.5" bind:value={form.weekly_base} />
+		{/if}
 		{#if formError}<p class="err" role="alert">{formError}</p>{/if}
 		<div class="acts">
 			<button type="button" onclick={() => dlg?.close()}>Annuler</button>

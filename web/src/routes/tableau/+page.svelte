@@ -147,7 +147,7 @@
 					<tr>
 						<td class="who">
 							<b>{p.full_name}</b>
-							<small>{auth.siteName(p.home_site) || 'Gérant'} · base {formatHours(p.weekly_base)}</small>
+							<small>{p.role === 'gerant' ? 'Gérant' : `${auth.siteName(p.home_site)} · base ${formatHours(p.weekly_base)}`}</small>
 						</td>
 						{#each weekDays(monday) as d (d)}
 							{@const list = of(p, d)}
@@ -173,7 +173,7 @@
 						<td>
 							{formatHours(t.shown)}
 							{#if filter != null && t.all !== t.shown}<br /><small class="note">{formatHours(t.all)} au total</small>{/if}
-							{#if (filter == null || isResp) && t.overtime > 0}<br /><b class="ot">+{formatHours(t.overtime)} sup.</b>{/if}
+							{#if p.role !== 'gerant' && (filter == null || isResp) && t.overtime > 0}<br /><b class="ot">+{formatHours(t.overtime)} sup.</b>{/if}
 						</td>
 					</tr>
 				{:else}
