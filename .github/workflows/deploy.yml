@@ -45,7 +45,13 @@ jobs:
       - id: ok
         run: |
           if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ]; then echo "go=true" >> "$GITHUB_OUTPUT";
-          else echo "::notice::Secrets Supabase absents : étape ignorée."; fi
+          else
+            [ -n "$SUPABASE_ACCESS_TOKEN" ] || echo "::warning::Secret SUPABASE_ACCESS_TOKEN introuvable"
+            [ -n "$SUPABASE_DB_PASSWORD" ] || echo "::warning::Secret SUPABASE_DB_PASSWORD introuvable"
+            [ -n "${{ vars.SUPABASE_ACCESS_TOKEN }}${{ vars.SUPABASE_DB_PASSWORD }}" ] && echo "::warning::Une valeur Supabase a été rangée dans l'onglet Variables au lieu de Secrets"
+            echo "::notice::Secrets Supabase absents : étape ignorée."
+          fi
+          [ -n "$VAPID_SEED" ] || echo "::warning::Secret VAPID_SEED introuvable (notifications désactivées)"
       - if: steps.ok.outputs.go == 'true'
         uses: actions/checkout@v4
       - if: steps.ok.outputs.go == 'true'
