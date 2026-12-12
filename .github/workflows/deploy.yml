@@ -61,10 +61,10 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
       - name: Base de données
         if: steps.ok.outputs.go == 'true'
-        run: yes | supabase db push --remote
+        run: supabase db push --remote --yes
       - name: Réglages de connexion (lien e-mail, Brevo)
         if: steps.ok.outputs.go == 'true' && env.SITE_URL != '' && env.BREVO_SMTP_KEY != ''
-        run: yes | supabase config push --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase config push --project-ref "$SUPABASE_PROJECT_REF" --yes
       - name: Clés des notifications
         if: steps.ok.outputs.go == 'true'
         run: node scripts/deploy/vapid.mjs
