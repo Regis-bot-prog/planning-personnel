@@ -183,6 +183,29 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.context().close();
 }
 
+// --- Gérant : copier la semaine précédente
+{
+	const page = await as('G');
+	await page.goto(`${APP}/tableau?semaine=2026-12-28`);
+	await page.getByRole('button', { name: 'Copier la semaine précédente' }).waitFor();
+	await page.getByRole('button', { name: 'Copier la semaine précédente' }).click();
+	await page.screenshot({ path: `${OUT}/9-copie-semaine.png` });
+	await page.getByRole('button', { name: 'Copier', exact: true }).click();
+	await page.getByRole('status').waitFor();
+	await page.waitForTimeout(800);
+	const msg = await page.getByRole('status').innerText();
+	check(/recopiée|Rien à recopier/.test(msg), `Copie de semaine : message affiché (${msg})`);
+	await page.goto(`${APP}/tableau?semaine=2026-12-21`);
+	await page.getByRole('button', { name: 'Copier la semaine précédente' }).click();
+	await page.getByRole('button', { name: 'Copier', exact: true }).click();
+	await page.getByRole('status').waitFor();
+	await page.waitForTimeout(800);
+	const jeu = await cellText(page, 'E2 Centre', 3);
+	check(jeu.includes('18:30–23:00'), 'Copie de semaine : soir du jeudi de E2 repris la semaine suivante');
+	await page.screenshot({ path: `${OUT}/10-copie-semaine-faite.png`, fullPage: true });
+	await page.context().close();
+}
+
 await browser.close();
 console.log(failures ? `== ${failures} échec(s)` : '== tout est passé');
 process.exit(failures ? 1 : 0);

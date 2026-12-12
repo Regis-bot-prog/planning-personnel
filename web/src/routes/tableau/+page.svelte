@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { STATUS_LABEL, loadWeek, publishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
+	import { STATUS_LABEL, copyPreviousWeek, loadWeek, publishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
 	import { canEditShift, canPlace, canWrite, gridPeople, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
@@ -59,10 +59,10 @@
 	}
 
 	// Soumission / publication
-	let confirm = $state<{ action: 'submit' | 'publish'; site: number } | null>(null);
+	let confirm = $state<{ action: 'submit' | 'publish' | 'copy'; site: number } | null>(null);
 	let confirmDlg = $state<HTMLDialogElement>();
 	let busy = $state(false);
-	function ask(action: 'submit' | 'publish', site: number) {
+	function ask(action: 'submit' | 'publish' | 'copy', site: number) {
 		confirm = { action, site };
 		confirmDlg?.showModal();
 	}
@@ -72,6 +72,17 @@
 		error = info = '';
 		const { action, site } = confirm;
 		try {
+			if (action === 'copy') {
+				const r = await copyPreviousWeek(me, rows, shifts, monday);
+				info =
+					r.copied === 0 && r.kept === 0
+						? 'Rien à recopier : la semaine précédente est vide pour les personnes affichées.'
+						: `${r.copied} journée${r.copied > 1 ? 's' : ''} recopiée${r.copied > 1 ? 's' : ''}` +
+							(r.kept ? `, ${r.kept} déjà remplie${r.kept > 1 ? 's' : ''} laissée${r.kept > 1 ? 's' : ''} telle${r.kept > 1 ? 's' : ''} quelle${r.kept > 1 ? 's' : ''}.` : '.');
+				if (r.failed.length) error = `Non recopié : ${r.failed.map(frenchError).join(' ; ')}`;
+				await load();
+				return;
+			}
 			if (action === 'submit') await submitWeek(site, monday);
 			else await publishWeek(site, monday);
 			info =
@@ -125,6 +136,9 @@
 			</select>
 		</label>
 		<button onclick={() => window.print()}>Imprimer / PDF</button>
+	{/if}
+	{#if canWrite(me)}
+		<button onclick={() => ask('copy', 0)}>Copier la semaine précédente</button>
 	{/if}
 </div>
 
@@ -205,7 +219,11 @@
 <dialog bind:this={confirmDlg}>
 	{#if confirm}
 		<p style="margin:0">
-			{#if confirm.action === 'publish'}
+			{#if confirm.action === 'copy'}
+				Recopier dans cette semaine les services de la semaine précédente{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''} ?
+				Les journées déjà remplies cette semaine ne seront pas modifiées.
+				{#if statusSites.some((s) => statusOf(s.id) === 'publiee')}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés concernés seront prévenus des ajouts.{/if}
+			{:else if confirm.action === 'publish'}
 				Publier la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Les employés concernés la verront et seront prévenus.
 			{:else}
 				Soumettre la {weekTitle(monday).toLowerCase()} au gérant pour validation ?
@@ -213,7 +231,7 @@
 		</p>
 		<div class="acts">
 			<button onclick={() => confirmDlg?.close()}>Annuler</button>
-			<button class="p" disabled={busy} onclick={doConfirm}>{confirm.action === 'publish' ? 'Publier' : 'Soumettre'}</button>
+			<button class="p" disabled={busy} onclick={doConfirm}>{confirm.action === 'publish' ? 'Publier' : confirm.action === 'copy' ? 'Copier' : 'Soumettre'}</button>
 		</div>
 	{/if}
 </dialog>

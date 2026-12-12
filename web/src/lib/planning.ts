@@ -1,6 +1,7 @@
 import { supabase } from './supabase.js';
 import { addDays } from './week.js';
-import type { DraftShift, PersonRow, Shift } from './rules.js';
+import { canEditShift, canPlace, hhmm, type DraftShift, type PersonRow, type Shift } from './rules.js';
+import type { Me } from './types.js';
 
 export type WeekStatus = 'brouillon' | 'soumise' | 'publiee';
 export interface WeekRow {
@@ -88,3 +89,44 @@ export const STATUS_LABEL: Record<WeekStatus, string> = {
 	soumise: 'Soumise au gérant',
 	publiee: 'Publiée'
 };
+
+/**
+ * Reprend la semaine précédente pour les personnes données : chaque journée vide cette
+ * semaine reçoit les services de la même journée une semaine plus tôt. Les journées
+ * déjà remplies ne sont pas touchées. Seuls les services que le connecté peut modifier
+ * sont recopiés.
+ */
+export async function copyPreviousWeek(
+	me: Me | null,
+	people: PersonRow[],
+	current: Shift[],
+	monday: string
+): Promise<{ copied: number; kept: number; failed: string[] }> {
+	const prev = (await loadWeek(addDays(monday, -7))).shifts;
+	let copied = 0, kept = 0;
+	const failed: string[] = [];
+	for (const p of people) {
+		for (let i = 0; i < 7; i++) {
+			const from = addDays(monday, i - 7), to = addDays(monday, i);
+			const src = prev.filter((s) => s.person_id === p.id && s.day === from && canEditShift(me, p, s));
+			if (!src.length) continue;
+			const existing = current.filter((s) => s.person_id === p.id && s.day === to);
+			if (existing.length || !canPlace(me, p, existing)) {
+				kept++;
+				continue;
+			}
+			const list: DraftShift[] = src.map((s) =>
+				s.kind === 'conge'
+					? { kind: 'conge', start: '', end: '', site: null }
+					: { kind: s.kind, start: hhmm(s.start_time), end: hhmm(s.end_time), site: s.site_id }
+			);
+			try {
+				await saveDay(p.id, to, list);
+				copied++;
+			} catch (e) {
+				failed.push(`${p.full_name} (${to}) : ${(e as Error).message}`);
+			}
+		}
+	}
+	return { copied, kept, failed };
+}
