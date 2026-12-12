@@ -5,7 +5,7 @@ project_id = "planning-personnel"
 [auth]
 # Adresse de l'application (à remplacer par le nom de domaine définitif).
 site_url = "env(SITE_URL)"
-additional_redirect_urls = ["env(SITE_URL)", "env(SITE_URL)/**"]
+additional_redirect_urls = ["env(SITE_URL)", "https://planning.maxi-pizz.fr/**"]
 # Personne ne peut créer de compte lui-même : seul le gérant invite.
 enable_signup = false
 # Jeton d'accès renouvelé automatiquement ; la session reste ouverte sur le téléphone.
@@ -13,7 +13,8 @@ jwt_expiry = 3600
 enable_refresh_token_rotation = true
 
 [auth.email]
-enable_signup = false
+# Connexion par e-mail active ; la création libre de comptes est fermée par auth.enable_signup.
+enabled = true
 double_confirm_changes = true
 enable_confirmations = false
 # Lien et code à usage unique, valables 10 minutes.
@@ -36,7 +37,6 @@ sender_name = "Planning"
 
 [auth.sms]
 # Connexion par SMS : à activer avec un fournisseur SMS (étape ultérieure).
-enable_signup = false
 enable_confirmations = false
 template = "Votre code de connexion au planning : {{ .Code }}"
 
