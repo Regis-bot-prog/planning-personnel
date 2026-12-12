@@ -61,7 +61,7 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
       - name: Base de données
         if: steps.ok.outputs.go == 'true'
-        run: supabase db push
+        run: yes | supabase db push --remote
       - name: Réglages de connexion (lien e-mail, Brevo)
         if: steps.ok.outputs.go == 'true' && env.SITE_URL != '' && env.BREVO_SMTP_KEY != ''
         run: yes | supabase config push --project-ref "$SUPABASE_PROJECT_REF"
@@ -71,7 +71,7 @@ jobs:
       - name: Secrets des fonctions
         if: steps.ok.outputs.go == 'true'
         run: |
-          supabase secrets set \
+          supabase secrets set --project-ref "$SUPABASE_PROJECT_REF" \
             SITE_URL="${SITE_URL}" \
             ALLOWED_ORIGINS="${SITE_URL:-http://localhost:5173}" \
             SENDER_EMAIL="${SENDER_EMAIL}" \
@@ -84,7 +84,7 @@ jobs:
             SMS_MONTHLY_LIMIT="${{ vars.SMS_MONTHLY_LIMIT || '200' }}"
       - name: Fonctions serveur
         if: steps.ok.outputs.go == 'true'
-        run: supabase functions deploy equipe envoi-avis
+        run: supabase functions deploy equipe envoi-avis --project-ref "$SUPABASE_PROJECT_REF"
 
   web:
     needs: supabase
