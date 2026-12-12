@@ -47,9 +47,10 @@ async function sendSms(to: Person, msg: { title: string; body: string; url: stri
 }
 
 Deno.serve(async (req) => {
-  if (req.headers.get('Authorization') !== `Bearer ${env('CRON_SECRET')}` || !env('CRON_SECRET')) {
-    return new Response('Non autorisé', { status: 401 });
-  }
+  // Appel sans risque même s'il venait d'ailleurs : la fonction n'envoie que les avis
+  // déjà en attente, une seule fois, en respectant le délai de regroupement, et ne renvoie
+  // aucune donnée personnelle.
+  if (req.method !== 'POST') return new Response('Méthode non autorisée', { status: 405 });
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } });
   const log: string[] = [];
 

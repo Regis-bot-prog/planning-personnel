@@ -1,0 +1,84 @@
+# Mise en ligne : base de données et fonctions sur Supabase, application sur l'hébergement OVH.
+# Les clés sont rangées dans les secrets du dépôt (Settings > Secrets and variables > Actions),
+# jamais dans le code.
+name: Déploiement
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency: deploy
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Tests de la base (règles d'accès)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16 >/dev/null
+          PGBIN=/usr/lib/postgresql/16/bin scripts/test-db.sh
+      - name: Tests et vérification de l'application
+        working-directory: web
+        run: npm ci && npm test && npm run check
+
+  supabase:
+    needs: tests
+    if: vars.SUPABASE_PROJECT_REF != ''
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      SENDER_EMAIL: ${{ vars.SENDER_EMAIL }}
+      BREVO_SMTP_LOGIN: ${{ secrets.BREVO_SMTP_LOGIN }}
+      BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: latest }
+      - run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
+      - name: Base de données
+        run: supabase db push
+      - name: Réglages de connexion (lien e-mail, Brevo)
+        run: supabase config push --project-ref "${{ vars.SUPABASE_PROJECT_REF }}" <<< 'y'
+      - name: Secrets des fonctions
+        run: |
+          supabase secrets set \
+            SITE_URL="${{ vars.SITE_URL }}" \
+            ALLOWED_ORIGINS="${{ vars.SITE_URL }}" \
+            SENDER_EMAIL="${{ vars.SENDER_EMAIL }}" \
+            SENDER_NAME="Planning" \
+            VAPID_PUBLIC_KEY="${{ vars.VAPID_PUBLIC_KEY }}" \
+            VAPID_PRIVATE_KEY="${{ secrets.VAPID_PRIVATE_KEY }}" \
+            VAPID_SUBJECT="mailto:${{ vars.SENDER_EMAIL }}" \
+            BREVO_API_KEY="${{ secrets.BREVO_API_KEY }}" \
+            GROUPING_DELAY_MINUTES="${{ vars.GROUPING_DELAY_MINUTES || '10' }}" \
+            SMS_MONTHLY_LIMIT="${{ vars.SMS_MONTHLY_LIMIT || '200' }}"
+      - name: Fonctions serveur
+        run: supabase functions deploy equipe envoi-avis
+
+  web:
+    needs: supabase
+    if: vars.OVH_FTP_HOST != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - name: Construction de l'application
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
+          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
+        run: npm ci && npm run build
+      - name: Envoi sur l'hébergement OVH (FTP sécurisé)
+        run: |
+          sudo apt-get install -y -qq lftp >/dev/null
+          lftp -u "${{ secrets.OVH_FTP_USER }},${{ secrets.OVH_FTP_PASSWORD }}" "${{ vars.OVH_FTP_HOST }}" -e "
+            set ftp:ssl-force true; set ssl:verify-certificate yes;
+            mirror --reverse --delete --verbose --exclude-glob .well-known/ web/build '${{ vars.OVH_FTP_DIR }}'; bye"

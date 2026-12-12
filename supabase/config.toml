@@ -4,8 +4,8 @@ project_id = "planning-personnel"
 
 [auth]
 # Adresse de l'application (à remplacer par le nom de domaine définitif).
-site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173"]
+site_url = "env(SITE_URL)"
+additional_redirect_urls = ["env(SITE_URL)", "http://localhost:5173"]
 # Personne ne peut créer de compte lui-même : seul le gérant invite.
 enable_signup = false
 # Jeton d'accès renouvelé automatiquement ; la session reste ouverte sur le téléphone.
@@ -24,7 +24,24 @@ otp_length = 6
 subject = "Connexion à votre planning"
 content_path = "./supabase/templates/connexion.html"
 
+# Envoi des e-mails de connexion par Brevo (identifiants fournis par les secrets GitHub).
+[auth.email.smtp]
+enabled = true
+host = "smtp-relay.brevo.com"
+port = 587
+user = "env(BREVO_SMTP_LOGIN)"
+pass = "env(BREVO_SMTP_KEY)"
+admin_email = "env(SENDER_EMAIL)"
+sender_name = "Planning"
+
 [auth.sms]
+# Connexion par SMS : à activer avec un fournisseur SMS (étape ultérieure).
 enable_signup = false
 enable_confirmations = false
 template = "Votre code de connexion au planning : {{ .Code }}"
+
+[functions.equipe]
+verify_jwt = true
+
+[functions.envoi-avis]
+verify_jwt = false
