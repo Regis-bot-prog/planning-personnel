@@ -5,7 +5,7 @@ project_id = "planning-personnel"
 [auth]
 # Adresse de l'application (à remplacer par le nom de domaine définitif).
 site_url = "env(SITE_URL)"
-additional_redirect_urls = ["env(SITE_URL)", "http://localhost:5173"]
+additional_redirect_urls = ["env(SITE_URL)", "env(SITE_URL)/**"]
 # Personne ne peut créer de compte lui-même : seul le gérant invite.
 enable_signup = false
 # Jeton d'accès renouvelé automatiquement ; la session reste ouverte sur le téléphone.
