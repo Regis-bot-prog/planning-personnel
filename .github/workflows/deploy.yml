@@ -1,6 +1,6 @@
 # Mise en ligne : base de données et fonctions sur Supabase, application sur l'hébergement OVH.
-# Les clés sont rangées dans les secrets du dépôt (Settings > Secrets and variables > Actions),
-# jamais dans le code.
+# Les clés secrètes sont rangées dans les secrets du dépôt (Settings > Secrets and variables >
+# Actions), jamais dans le code. Chaque partie ne s'exécute que si ses secrets sont présents.
 name: Déploiement
 
 on:
@@ -9,6 +9,13 @@ on:
     branches: [main]
 
 concurrency: deploy
+
+env:
+  # Valeurs publiques (visibles dans l'application de toute façon).
+  SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF || 'qsisjehcfaeggitrlcgm' }}
+  SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_iDu29qrvd3BHKPyPf4YOQQ_1rzDltu7' }}
+  SITE_URL: ${{ vars.SITE_URL }}
+  SENDER_EMAIL: ${{ vars.SENDER_EMAIL }}
 
 jobs:
   tests:
@@ -19,66 +26,93 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - name: Tests de la base (règles d'accès)
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16 >/dev/null
-          PGBIN=/usr/lib/postgresql/16/bin scripts/test-db.sh
+          ls -d /usr/lib/postgresql/*/bin >/dev/null 2>&1 || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql >/dev/null; }
+          PGBIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1) scripts/test-db.sh
       - name: Tests et vérification de l'application
         working-directory: web
         run: npm ci && npm test && npm run check
 
   supabase:
     needs: tests
-    if: vars.SUPABASE_PROJECT_REF != ''
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      SITE_URL: ${{ vars.SITE_URL }}
-      SENDER_EMAIL: ${{ vars.SENDER_EMAIL }}
       BREVO_SMTP_LOGIN: ${{ secrets.BREVO_SMTP_LOGIN }}
       BREVO_SMTP_KEY: ${{ secrets.BREVO_SMTP_KEY }}
+      VAPID_SEED: ${{ secrets.VAPID_SEED }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - id: ok
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ]; then echo "go=true" >> "$GITHUB_OUTPUT";
+          else echo "::notice::Secrets Supabase absents : étape ignorée."; fi
+      - if: steps.ok.outputs.go == 'true'
+        uses: actions/checkout@v4
+      - if: steps.ok.outputs.go == 'true'
+        uses: supabase/setup-cli@v1
         with: { version: latest }
-      - run: supabase link --project-ref "${{ vars.SUPABASE_PROJECT_REF }}"
+      - if: steps.ok.outputs.go == 'true'
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
       - name: Base de données
+        if: steps.ok.outputs.go == 'true'
         run: supabase db push
       - name: Réglages de connexion (lien e-mail, Brevo)
-        run: supabase config push --project-ref "${{ vars.SUPABASE_PROJECT_REF }}" <<< 'y'
+        if: steps.ok.outputs.go == 'true' && env.SITE_URL != '' && env.BREVO_SMTP_KEY != ''
+        run: yes | supabase config push --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Clés des notifications
+        if: steps.ok.outputs.go == 'true'
+        run: node scripts/deploy/vapid.mjs
       - name: Secrets des fonctions
+        if: steps.ok.outputs.go == 'true'
         run: |
           supabase secrets set \
-            SITE_URL="${{ vars.SITE_URL }}" \
-            ALLOWED_ORIGINS="${{ vars.SITE_URL }}" \
-            SENDER_EMAIL="${{ vars.SENDER_EMAIL }}" \
+            SITE_URL="${SITE_URL}" \
+            ALLOWED_ORIGINS="${SITE_URL:-http://localhost:5173}" \
+            SENDER_EMAIL="${SENDER_EMAIL}" \
             SENDER_NAME="Planning" \
-            VAPID_PUBLIC_KEY="${{ vars.VAPID_PUBLIC_KEY }}" \
-            VAPID_PRIVATE_KEY="${{ secrets.VAPID_PRIVATE_KEY }}" \
-            VAPID_SUBJECT="mailto:${{ vars.SENDER_EMAIL }}" \
+            VAPID_PUBLIC_KEY="${VAPID_PUBLIC_KEY:-}" \
+            VAPID_PRIVATE_KEY="${VAPID_PRIVATE_KEY:-}" \
+            VAPID_SUBJECT="mailto:${SENDER_EMAIL}" \
             BREVO_API_KEY="${{ secrets.BREVO_API_KEY }}" \
             GROUPING_DELAY_MINUTES="${{ vars.GROUPING_DELAY_MINUTES || '10' }}" \
             SMS_MONTHLY_LIMIT="${{ vars.SMS_MONTHLY_LIMIT || '200' }}"
       - name: Fonctions serveur
+        if: steps.ok.outputs.go == 'true'
         run: supabase functions deploy equipe envoi-avis
 
   web:
     needs: supabase
-    if: vars.OVH_FTP_HOST != ''
     runs-on: ubuntu-latest
+    env:
+      OVH_FTP_HOST: ${{ vars.OVH_FTP_HOST }}
+      OVH_FTP_USER: ${{ secrets.OVH_FTP_USER }}
+      OVH_FTP_PASSWORD: ${{ secrets.OVH_FTP_PASSWORD }}
+      OVH_FTP_DIR: ${{ vars.OVH_FTP_DIR || 'planning' }}
+      VAPID_SEED: ${{ secrets.VAPID_SEED }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - id: ok
+        run: |
+          if [ -n "$OVH_FTP_HOST" ] && [ -n "$OVH_FTP_USER" ] && [ -n "$OVH_FTP_PASSWORD" ]; then echo "go=true" >> "$GITHUB_OUTPUT";
+          else echo "::notice::Accès OVH absents : mise en ligne de l'application ignorée."; fi
+      - if: steps.ok.outputs.go == 'true'
+        uses: actions/checkout@v4
+      - if: steps.ok.outputs.go == 'true'
+        uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - if: steps.ok.outputs.go == 'true'
+        run: node scripts/deploy/vapid.mjs
       - name: Construction de l'application
+        if: steps.ok.outputs.go == 'true'
         working-directory: web
-        env:
-          VITE_SUPABASE_URL: https://${{ vars.SUPABASE_PROJECT_REF }}.supabase.co
-          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-          VITE_VAPID_PUBLIC_KEY: ${{ vars.VAPID_PUBLIC_KEY }}
-        run: npm ci && npm run build
+        run: |
+          export VITE_SUPABASE_URL="https://${SUPABASE_PROJECT_REF}.supabase.co"
+          export VITE_SUPABASE_ANON_KEY="${SUPABASE_PUBLISHABLE_KEY}"
+          export VITE_VAPID_PUBLIC_KEY="${VAPID_PUBLIC_KEY:-}"
+          npm ci && npm run build
       - name: Envoi sur l'hébergement OVH (FTP sécurisé)
+        if: steps.ok.outputs.go == 'true'
         run: |
           sudo apt-get install -y -qq lftp >/dev/null
-          lftp -u "${{ secrets.OVH_FTP_USER }},${{ secrets.OVH_FTP_PASSWORD }}" "${{ vars.OVH_FTP_HOST }}" -e "
+          lftp -u "$OVH_FTP_USER,$OVH_FTP_PASSWORD" "$OVH_FTP_HOST" -e "
             set ftp:ssl-force true; set ssl:verify-certificate yes;
-            mirror --reverse --delete --verbose --exclude-glob .well-known/ web/build '${{ vars.OVH_FTP_DIR }}'; bye"
+            mirror --reverse --delete --verbose --exclude-glob .well-known/ web/build '$OVH_FTP_DIR'; bye"
