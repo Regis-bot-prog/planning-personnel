@@ -36,6 +36,7 @@
 		sms_consent: false,
 		role: 'employe' as Role,
 		home_site: 1 as number | null,
+		second_site: null as number | null,
 		weekly_base: 35,
 		manager_level: 'lecture' as Level
 	});
@@ -52,6 +53,7 @@
 			sms_consent: Boolean(p?.sms_consent_at),
 			role: p?.role ?? 'employe',
 			home_site: p?.home_site ?? auth.sites[0]?.id ?? 1,
+			second_site: p?.second_site ?? null,
 			weekly_base: Number(p?.weekly_base ?? 35),
 			manager_level: p?.manager_level ?? 'lecture'
 		};
@@ -72,6 +74,7 @@
 			sms_consent_at: form.sms_consent && phone ? (existing?.sms_consent_at ?? new Date().toISOString()) : null,
 			role: form.role,
 			home_site: form.role === 'gerant' ? form.home_site || null : form.home_site,
+			second_site: form.role === 'gerant' || form.second_site === form.home_site ? null : form.second_site,
 			weekly_base: Math.max(0, Math.min(60, Number(form.weekly_base) || 0)),
 			manager_level: form.role === 'responsable' ? form.manager_level : null
 		};
@@ -163,7 +166,7 @@
 									<br /><span class="tag on">{p.manager_level === 'modification' ? 'Modification' : 'Lecture seule'}</span>
 								{/if}
 							</td>
-							<td>{p.role === 'gerant' ? 'Tous' : auth.siteName(p.home_site)}</td>
+							<td>{p.role === 'gerant' ? 'Tous' : auth.siteName(p.home_site)}{#if p.second_site}<br />+ {auth.siteName(p.second_site)}{/if}</td>
 							<td>{p.role === 'gerant' ? '' : `${p.weekly_base} h`}</td>
 							<td>
 								{#if !p.active}<span class="tag off">Retiré</span>
@@ -231,6 +234,14 @@
 				</select>
 			</div>
 		</div>
+		{#if form.role !== 'gerant'}
+			<label class="f" for="fs2">Second point de vente (si la personne travaille toujours sur deux points)</label>
+			<select class="full" id="fs2" bind:value={form.second_site}>
+				<option value={null}>Aucun</option>
+				{#each auth.sites.filter((s) => s.id !== form.home_site) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+			</select>
+			{#if form.role === 'responsable' && form.second_site}<p class="note" style="margin:6px 0 0">Ses droits de responsable restent limités à son point de vente principal.</p>{/if}
+		{/if}
 		{#if form.role === 'responsable'}
 			<label class="f" for="fl">Niveau d'accès</label>
 			<select class="full" id="fl" bind:value={form.manager_level}>

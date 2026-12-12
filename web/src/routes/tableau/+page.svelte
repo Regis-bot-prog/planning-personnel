@@ -112,7 +112,7 @@
 				const t = totalsOf(p);
 				return {
 					name: p.full_name,
-					sub: p.role === 'gerant' ? 'Gérant' : `${auth.siteName(p.home_site)} · base ${formatHours(p.weekly_base)}`,
+					sub: p.role === 'gerant' ? 'Gérant' : `${sitesOf(p)} · base ${formatHours(p.weekly_base)}`,
 					cells: days.map((d) => {
 						const list = of(p, d);
 						const shown = isGerant && filter != null ? list.filter((s) => s.site_id === filter) : list;
@@ -139,6 +139,7 @@
 		}
 	}
 
+	const sitesOf = (p: PersonRow) => [p.home_site, p.second_site].filter((x) => x != null).map((x) => auth.siteName(x)).join(' + ');
 	const today = todayParis();
 	const cellText = (s: Shift) =>
 		s.kind === 'conge' ? 'Congé' : `${hhmm(s.start_time)}–${hhmm(s.end_time)}`;
@@ -150,7 +151,7 @@
 	{#if isGerant}
 		Touchez une case pour créer, modifier ou supprimer les services (2 par jour maximum, avec coupure).
 	{:else if isResp && me?.manager_level === 'modification'}
-		{auth.siteName(me?.home_site)} : vos employés et ceux des autres points de vente qui viennent travailler chez vous cette semaine. Vous modifiez uniquement les services de votre point de vente ; les autres apparaissent en clair.
+		{auth.siteName(me?.home_site)} : vos employés (y compris ceux partagés avec un autre point de vente) et ceux qui viennent travailler chez vous cette semaine. Vous modifiez uniquement les services de votre point de vente ; les autres apparaissent en clair.
 	{:else if isResp}
 		{auth.siteName(me?.home_site)} : consultation seule.
 	{/if}
@@ -202,7 +203,7 @@
 					<tr>
 						<td class="who">
 							<b>{p.full_name}</b>
-							<small>{p.role === 'gerant' ? 'Gérant' : `${auth.siteName(p.home_site)} · base ${formatHours(p.weekly_base)}`}</small>
+							<small>{p.role === 'gerant' ? 'Gérant' : `${sitesOf(p)} · base ${formatHours(p.weekly_base)}`}</small>
 						</td>
 						{#each weekDays(monday) as d (d)}
 							{@const list = of(p, d)}

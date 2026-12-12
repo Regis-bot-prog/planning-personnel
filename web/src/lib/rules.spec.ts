@@ -54,3 +54,19 @@ describe('lignes du tableau', () => {
 		expect(gridPeople(me('gerant', null), people, shifts, 2).map((p) => p.id)).toEqual(['E3']);
 	});
 });
+
+describe('employé sur deux points de vente', () => {
+	const partage: PersonRow = { ...person('E5', 2), second_site: 1 };
+	it('le responsable du second point le voit chaque semaine, le place et pose ses congés', () => {
+		expect(gridPeople(me('responsable'), [partage], [], null).map((p) => p.id)).toEqual(['E5']);
+		expect(canPlace(me('responsable'), partage, [shift('E5', 2)])).toBe(true);
+		expect(canEditShift(me('responsable'), partage, shift('E5', null, 'conge'))).toBe(true);
+		expect(canEditShift(me('responsable'), partage, shift('E5', 2))).toBe(false);
+	});
+	it('un responsable tiers ne le place pas un jour où il travaille sur un de ses deux points', () => {
+		expect(canPlace(me('responsable', 3), partage, [shift('E5', 1)])).toBe(false);
+	});
+	it('le filtre du gérant montre les personnes rattachées même sans service', () => {
+		expect(gridPeople(me('gerant', null), [partage, person('E4', 3)], [], 1).map((p) => p.id)).toEqual(['E5']);
+	});
+});

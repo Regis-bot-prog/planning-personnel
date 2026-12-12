@@ -27,7 +27,7 @@ export async function loadWeek(monday: string): Promise<WeekData> {
 			.gte('day', monday)
 			.lte('day', addDays(monday, 6))
 			.order('start_time', { ascending: true, nullsFirst: true }),
-		supabase.from('people').select('id, full_name, role, home_site, weekly_base, active').order('full_name'),
+		supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active').order('full_name'),
 		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at').eq('monday', monday)
 	]);
 	const err = s.error ?? p.error ?? w.error;

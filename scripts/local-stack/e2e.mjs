@@ -51,7 +51,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check((await cellText(page, 'E1 Centre', 1)).includes('Gare'), 'Gérant : voit le service de E1 à la Gare');
 	await page.screenshot({ path: `${OUT}/1-gerant-tableau.png`, fullPage: true });
 	await page.getByRole('combobox').selectOption({ label: 'Gare' });
-	check((await page.locator('tbody tr').count()) === 2, 'Filtre Gare : E1 et E3 seulement');
+	check((await page.locator('tbody tr').count()) === 3, 'Filtre Gare : E1 (service à la Gare), E3 et Resp Gare (rattachés)');
 	await page.screenshot({ path: `${OUT}/2-gerant-filtre-gare.png`, fullPage: true });
 	await page.getByRole('combobox').selectOption({ label: 'Tous les points de vente' });
 	// Créer une coupure pour E2 vendredi (jour 4)
@@ -224,6 +224,28 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const buf = readFileSync(path);
 	check(dl.suggestedFilename() === `planning-${W}.pdf` && buf.subarray(0, 5).toString() === '%PDF-' && buf.length > 2000, `Téléphone : PDF téléchargé (${dl.suggestedFilename()}, ${buf.length} octets)`);
 	await ctx.close();
+}
+
+// --- Employé sur deux points de vente
+{
+	const page = await as('G');
+	await page.goto(`${APP}/equipe`);
+	await page.getByText('E4 Univ').waitFor();
+	await page.locator('tr', { hasText: 'E4 Univ' }).getByRole('button', { name: 'Modifier' }).click();
+	await page.locator('#fe').fill('e4@example.com');
+	await page.locator('#fs2').selectOption({ label: 'Centre-ville' });
+	await page.screenshot({ path: `${OUT}/11-second-point.png` });
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.waitForTimeout(800);
+	check((await page.locator('tr', { hasText: 'E4 Univ' }).innerText()).includes('+ Centre-ville'), 'Équipe : E4 rattaché à Université + Centre-ville');
+	await page.context().close();
+	const r = await as('R1');
+	await r.goto(`${APP}/tableau?semaine=2026-12-28`);
+	await r.getByText('E1 Centre').waitFor();
+	check(await r.getByText('E4 Univ').isVisible(), 'Resp Centre : voit E4 (second point) même une semaine sans service chez lui');
+	check((await r.locator('tbody tr', { hasText: 'E4 Univ' }).innerText()).includes('Université + Centre-ville'), 'Tableau : les deux points de vente sont indiqués');
+	await r.screenshot({ path: `${OUT}/12-resp-second-point.png`, fullPage: true });
+	await r.context().close();
 }
 
 await browser.close();

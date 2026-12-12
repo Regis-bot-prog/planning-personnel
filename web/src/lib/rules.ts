@@ -20,9 +20,15 @@ export interface PersonRow {
 	full_name: string;
 	role: 'employe' | 'responsable' | 'gerant';
 	home_site: number | null;
+	/** Second point de vente de rattachement permanent (facultatif). */
+	second_site?: number | null;
 	weekly_base: number;
 	active: boolean;
 }
+
+/** La personne est-elle rattachée à ce point de vente (principal ou second) ? */
+export const attachedTo = (p: PersonRow, site: number | null | undefined) =>
+	site != null && (p.home_site === site || p.second_site === site);
 
 export interface DraftShift {
 	kind: Kind;
@@ -48,7 +54,7 @@ export function canEditShift(me: Me | null, person: PersonRow, s: Shift): boolea
 	if (!me) return false;
 	if (me.role === 'gerant') return true;
 	if (!canWrite(me)) return false;
-	return s.site_id === me.home_site || (s.kind === 'conge' && person.home_site === me.home_site);
+	return s.site_id === me.home_site || (s.kind === 'conge' && attachedTo(person, me.home_site));
 }
 
 /**
@@ -58,8 +64,8 @@ export function canEditShift(me: Me | null, person: PersonRow, s: Shift): boolea
  */
 export function canPlace(me: Me | null, person: PersonRow, dayShifts: Shift[]): boolean {
 	if (!canWrite(me)) return false;
-	if (me!.role === 'gerant' || person.home_site === me!.home_site) return true;
-	return !dayShifts.some((s) => s.kind === 'conge' || s.site_id === person.home_site);
+	if (me!.role === 'gerant' || attachedTo(person, me!.home_site)) return true;
+	return !dayShifts.some((s) => s.kind === 'conge' || attachedTo(person, s.site_id));
 }
 
 const mins = (t: string) => {
@@ -100,8 +106,8 @@ export function gridPeople(me: Me | null, people: PersonRow[], shifts: Shift[], 
 	const worksAt = (p: PersonRow, site: number) => shifts.some((s) => s.person_id === p.id && s.site_id === site);
 	if (me.role === 'responsable') {
 		const site = me.home_site!;
-		return active.filter((p) => (p.home_site === site && p.role !== 'gerant') || worksAt(p, site));
+		return active.filter((p) => (attachedTo(p, site) && p.role !== 'gerant') || worksAt(p, site));
 	}
 	const staff = active.filter((p) => p.role !== 'gerant' || shifts.some((s) => s.person_id === p.id));
-	return filter == null ? staff : staff.filter((p) => worksAt(p, filter));
+	return filter == null ? staff : staff.filter((p) => worksAt(p, filter) || (p.role !== 'gerant' && attachedTo(p, filter)));
 }

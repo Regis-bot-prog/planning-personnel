@@ -3,7 +3,7 @@
 	import { auth } from './auth.svelte.js';
 	import { saveDay } from './planning.js';
 	import { frenchError } from './supabase.js';
-	import { TYPES, canEditShift, canPlace, hhmm, validateDay, type DraftShift, type Kind, type PersonRow, type Shift } from './rules.js';
+	import { TYPES, attachedTo, canEditShift, canPlace, hhmm, validateDay, type DraftShift, type Kind, type PersonRow, type Shift } from './rules.js';
 	import { DAYS, dayNum, longDay, mondayOf, weekDays } from './week.js';
 
 	// Fenêtre d'édition d'une journée : 2 services maximum (coupure), congé seul.
@@ -88,7 +88,7 @@
 
 	// Un responsable ne peut poser un congé qu'à ses propres employés.
 	const kindOptions = $derived(
-		(Object.keys(TYPES) as Kind[]).filter((k) => k !== 'conge' || !isResp || person.home_site === me?.home_site)
+		(Object.keys(TYPES) as Kind[]).filter((k) => k !== 'conge' || !isResp || attachedTo(person, me?.home_site))
 	);
 
 	async function save(list: DraftShift[], copy = false) {

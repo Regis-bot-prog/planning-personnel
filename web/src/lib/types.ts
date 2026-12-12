@@ -21,6 +21,7 @@ export interface Person {
 	sms_consent_at: string | null;
 	role: Role;
 	home_site: number | null;
+	second_site: number | null;
 	weekly_base: number;
 	manager_level: Level | null;
 	active: boolean;
