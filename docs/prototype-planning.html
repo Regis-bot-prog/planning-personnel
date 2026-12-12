@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Planning équipe</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2f4f7;--surface:#fff;--ink:#18212c;--mute:#5d6b7a;--line:#dde2e8;--accent:#2f4bd0;--accent-ink:#fff;
+--m:#fde9b8;--mi:#7a5300;--a:#c9ecea;--ai:#0c5a56;--n:#dcd8fa;--ni:#3a2f9a;--j:#e3e8ee;--ji:#2c3a4a;--c:#f9d6dc;--ci:#8a1f35;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#12171d;--surface:#1b222b;--ink:#e8edf2;--mute:#9aa8b6;--line:#2b3541;--accent:#7c93ff;--accent-ink:#0f1630;
+--m:#4a3a12;--mi:#fbd98a;--a:#12423f;--ai:#8fe0d9;--n:#2c2860;--ni:#c4bfff;--j:#2a3441;--ji:#cfd8e2;--c:#4d1c28;--ci:#ffb3c2}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#12171d;--surface:#1b222b;--ink:#e8edf2;--mute:#9aa8b6;--line:#2b3541;--accent:#7c93ff;--accent-ink:#0f1630;
+--m:#4a3a12;--mi:#fbd98a;--a:#12423f;--ai:#8fe0d9;--n:#2c2860;--ni:#c4bfff;--j:#2a3441;--ji:#cfd8e2;--c:#4d1c28;--ci:#ffb3c2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0;font-weight:700}
+select,input,button{font:inherit;color:inherit}
+select,input{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:100%}
+button{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 12px}
+button.p{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button.d{color:var(--ci);border-color:var(--ci)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:1000px;margin:0 auto;padding:16px}
+.bar{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.bar h2{flex:1;margin:0;font-size:17px;text-align:center}
+.note{font-size:13px;color:var(--mute);margin:0 0 14px}
+.day{display:flex;gap:12px;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+.day.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.dl{width:64px;flex:none}.dl b{display:block;font-size:17px}.dl span{color:var(--mute);font-size:13px}
+.sh{flex:1;border-radius:8px;padding:8px 12px}.sh b{display:block}.sh span{font-size:13px;opacity:.85}
+.t-matin{background:var(--m);color:var(--mi)}.t-apres{background:var(--a);color:var(--ai)}.t-nuit{background:var(--n);color:var(--ni)}
+.t-midi{background:var(--m);color:var(--mi)}.t-soir{background:var(--n);color:var(--ni)}.t-jour{background:var(--j);color:var(--ji)}.shs{flex:1;display:flex;flex-direction:column;gap:6px}.gap{font-size:12px;color:var(--mute);padding-left:4px}.cell .sv{display:block;border-radius:4px;padding:1px 4px;margin-bottom:2px;font-size:12px}.t-conge{background:var(--c);color:var(--ci)}
+.off{flex:1;color:var(--mute);align-self:center}
+.tot{margin-top:12px;color:var(--mute)}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th,td{border-bottom:1px solid var(--line);padding:6px;text-align:left;vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--mute)}th.today{color:var(--accent)}
+td.who{min-width:130px}td.who small{display:block;color:var(--mute)}
+td.c{width:12%}
+.cell{width:100%;min-height:44px;text-align:left;border:1px dashed var(--line);background:transparent;padding:4px 6px;border-radius:6px;font-size:12px}
+.cell.has{border:0;background:transparent}.cell b{display:block;font-size:12px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:18px;width:min(92vw,360px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mute)}
+dialog select,dialog input{width:100%}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.hide{display:none!important}.base{width:64px;padding:3px 6px}.ot{color:var(--ci)}.nb{width:64px;padding:8px 6px}.add{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}.add input[type=text]{flex:1;min-width:150px}.rm{font-size:12px;padding:2px 8px;margin-top:4px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Planning équipe</h1>
+  <label>Connecté en tant que <select id="who" aria-label="Utilisateur"></select></label>
+</header>
+<main>
+  <div class="bar">
+    <button id="prev" aria-label="Semaine précédente">‹</button>
+    <h2 id="title"></h2>
+    <button id="next" aria-label="Semaine suivante">›</button>
+  </div>
+  <p class="note" id="note"></p>
+  <label id="fl" class="hide" style="display:block;margin-bottom:12px;font-size:13px;color:var(--mute)">Point de vente <select id="flt"></select></label>
+  <div id="view"></div>
+  <dialog id="dlg2"><p id="rmt" style="margin:0"></p><div class="acts"><button id="rmno">Annuler</button><button id="rmyes" class="d">Retirer</button></div></dialog>
+</main>
+
+<dialog id="dlg">
+  <h3 id="dt" style="margin:0 0 4px"></h3>
+  <div id="blocks"></div>
+  <p class="note" style="margin:10px 0 0">Pour une coupure, renseignez le service 1 (midi) et le service 2 (soir). Chaque service peut être dans un point de vente différent.</p>
+  <div class="acts">
+    <button id="del" class="d">Supprimer</button>
+    <button id="cancel">Annuler</button>
+    <button id="save" class="p">Enregistrer</button>
+  </div>
+</dialog>
+
+<script>
+const TYPES={
+  midi:{n:"Midi",s:"11:30",e:"15:00"},soir:{n:"Soir",s:"18:30",e:"23:00"},
+  jour:{n:"Service continu",s:"09:00",e:"17:00"},conge:{n:"Congé",s:"",e:""}};
+const EMP=[
+  {id:"e1",name:"Camille Martin",base:35},{id:"e2",name:"Hugo Bernard",base:30},
+  {id:"e3",name:"Inès Dubois",base:39},{id:"e4",name:"Lucas Petit",base:35},
+  {id:"e5",name:"Sarah Robert",base:24}];
+const DAYS=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
+const POINTS=["Centre-ville","Gare","Université"];
+let filter="";
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const monday=d=>{const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+let week=monday(new Date()), user="manager", shifts={}, edit=null;
+const $=id=>document.getElementById(id);
+
+function seed(){
+  const m=monday(new Date()),K={m:"midi",s:"soir",c:"conge"};
+  const pat=[["ms","ms","ms","","","ms","ms"],["s","s","","ms","ms","s","s"],["m","m","m","","m","ms",""],
+    ["","ms","ms","ms","ms","ms",""],["ms","","c","c","c","ms","ms"]];
+  [-1,0,1].forEach(w=>EMP.forEach((e,i)=>pat[i].forEach((code,d)=>{
+    if(!code)return;
+    shifts[e.id+"|"+iso(add(m,w*7+d))]=[...code].map(c=>{const T=TYPES[K[c]];
+      return{type:K[c],start:T.s,end:T.e,place:c==="c"?"":POINTS[(i+d)%3]}});})));
+}
+try{const s=localStorage.getItem("planning-v3");if(s)shifts=JSON.parse(s);else seed()}catch(e){seed()}
+const persist=()=>{try{localStorage.setItem("planning-v3",JSON.stringify(shifts))}catch(e){}};
+try{const bs=JSON.parse(localStorage.getItem("planning-base-v1")||"{}");EMP.forEach(e=>{if(bs[e.id]!=null)e.base=bs[e.id]})}catch(e){}
+const saveEmp=()=>{try{localStorage.setItem("planning-emp-v1",JSON.stringify(EMP))}catch(e){}};
+try{const le=JSON.parse(localStorage.getItem("planning-emp-v1")||"null");if(Array.isArray(le))EMP.splice(0,EMP.length,...le)}catch(e){}
+let rmId=null;
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+function fillWho(){const c=$("who").value;$("who").innerHTML=`<option value="manager">Manager</option>`+EMP.map(e=>`<option value="${e.id}">${e.name}</option>`).join("");$("who").value=EMP.some(e=>e.id===c)?c:"manager"}
+function addEmp(){const n=$("nn").value.trim();if(!n){$("nn").focus();return}EMP.push({id:"e"+Date.now(),name:esc(n),base:Math.max(0,parseFloat($("nb").value)||0)});saveEmp();fillWho();render()}
+function askRm(id){rmId=id;$("rmt").textContent="Retirer "+EMP.find(e=>e.id===id).name+" ? Tous ses services seront supprimés.";$("dlg2").showModal()}
+$("rmno").onclick=()=>$("dlg2").close();
+$("rmyes").onclick=()=>{const i=EMP.findIndex(e=>e.id===rmId);if(i>=0)EMP.splice(i,1);Object.keys(shifts).forEach(k=>{if(k.startsWith(rmId+"|"))delete shifts[k]});persist();saveEmp();fillWho();$("dlg2").close();render()};
+
+const mois=d=>d.toLocaleDateString("fr-FR",{day:"numeric",month:"short"});
+const mins=t=>{const[h,m]=t.split(":").map(Number);return h*60+m};
+function dur(s){if(!s.start||!s.end)return 0;let h=mins(s.end)-mins(s.start);if(h<=0)h+=1440;return h/60}
+const label=s=>TYPES[s.type].n;
+const time=s=>s.type==="conge"?"Toute la journée":s.start+" – "+s.end;
+const sum=a=>a.reduce((t,s)=>t+dur(s),0);
+const fmt=h=>h.toLocaleString("fr-FR",{maximumFractionDigits:1})+" h";
+
+function render(){
+  $("title").textContent="Semaine du "+mois(week)+" au "+mois(add(week,6));
+  const today=iso(new Date()),mgr=user==="manager";
+  $("fl").classList.toggle("hide",!mgr);
+  $("note").textContent=mgr?"Mode manager : touchez une case pour créer, modifier ou supprimer les services d'un employé (2 par jour maximum, avec coupure).":
+    "Vous consultez uniquement votre planning. Seuls les managers peuvent le modifier.";
+  const v=$("view");
+  if(!mgr){
+    let tot=0,h="";
+    for(let i=0;i<7;i++){
+      const d=add(week,i),a=shifts[user+"|"+iso(d)]||[];tot+=sum(a);
+      let inner=`<div class="off">Repos</div>`;
+      if(a.length){
+        inner=`<div class="shs">`+a.map(s=>`<div class="sh t-${s.type}"><b>${label(s)}</b><span>${time(s)}${s.place?" · "+s.place:""}</span></div>`).join("")+
+          (a.length===2&&a[0].end&&a[1].start?`<div class="gap">Coupure de ${a[0].end} à ${a[1].start}</div>`:"")+`</div>`;
+      }
+      h+=`<div class="day ${iso(d)===today?"today":""}"><div class="dl"><b>${DAYS[i]}</b><span>${d.getDate()}/${d.getMonth()+1}</span></div>${inner}</div>`;
+    }
+    const bh=EMP.find(x=>x.id===user).base;
+    v.innerHTML=h+`<p class="tot">Total de la semaine : <b>${fmt(tot)}</b> sur une base de ${fmt(bh)}`+(tot>bh?` · <b class="ot">${fmt(tot-bh)} d'heures supplémentaires</b>`:"")+`</p>`;
+  }else{
+    let h=`<div class="add"><input type="text" id="nn" placeholder="Nom du nouvel employé" aria-label="Nom du nouvel employé"><input type="number" id="nb" class="nb" value="35" min="0" max="60" step="0.5" aria-label="Base hebdomadaire"> h/sem <button class="p" id="na">Ajouter</button></div><div class="scroll"><table><thead><tr><th>Employé</th>`;
+    for(let i=0;i<7;i++){const d=add(week,i);h+=`<th class="${iso(d)===today?"today":""}">${DAYS[i]} ${d.getDate()}</th>`}
+    h+=`<th>Total / heures sup.</th></tr></thead><tbody>`;
+    EMP.forEach(e=>{
+      let tot=0,all=0,r=`<tr><td class="who"><b>${e.name}</b><small><input type="number" class="base" data-b="${e.id}" value="${e.base}" min="0" max="60" step="0.5" aria-label="Base hebdomadaire de ${e.name}"> h/sem</small><button class="rm" data-r="${e.id}">Retirer</button></td>`;
+      for(let i=0;i<7;i++){
+        const dt=iso(add(week,i)),a=(shifts[e.id+"|"+dt]||[]).filter(s=>!filter||s.place===filter);tot+=sum(a);all+=sum(shifts[e.id+"|"+dt]||[]);
+        r+=`<td class="c"><button class="cell ${a.length?"has":""}" data-e="${e.id}" data-d="${dt}" aria-label="${e.name}, ${DAYS[i]}">`+
+          (a.length?a.map(s=>`<span class="sv t-${s.type}">${s.type==="conge"?"Congé":s.start+"–"+s.end+(s.place?"<br>"+s.place:"")}</span>`).join(""):"+")+`</button></td>`;
+      }
+      if(!filter||tot>0)h+=r+`<td>${fmt(tot)}${!filter&&all>e.base?`<br><b class="ot">+${fmt(all-e.base)} sup.</b>`:""}</td></tr>`;
+    });
+    v.innerHTML=h+`</tbody></table></div>`;
+    v.querySelectorAll(".cell").forEach(b=>b.onclick=()=>open(b.dataset.e,b.dataset.d));
+    v.querySelectorAll(".base").forEach(inp=>inp.onchange=()=>{const e=EMP.find(x=>x.id===inp.dataset.b);e.base=Math.max(0,parseFloat(inp.value)||0);saveEmp();render()});
+    $("na").onclick=addEmp;
+    v.querySelectorAll(".rm").forEach(b=>b.onclick=()=>askRm(b.dataset.r));
+  }
+}
+
+const opts=`<option value="">Aucun</option>`+Object.entries(TYPES).map(([k,t])=>`<option value="${k}">${t.n}</option>`).join("");
+$("blocks").innerHTML=[1,2].map(i=>`<label for="ty${i}">Service ${i}</label><select id="ty${i}">${opts}</select>
+  <div id="hrs${i}"><div class="row"><div><label for="st${i}">Début</label><input type="time" id="st${i}"></div>
+  <div><label for="en${i}">Fin</label><input type="time" id="en${i}"></div></div>
+  <label for="pl${i}">Point de vente</label><select id="pl${i}">${POINTS.map(p=>`<option>${p}</option>`).join("")}</select></div>`).join("");
+function hrs(i){$("hrs"+i).classList.toggle("hide",["","conge"].includes($("ty"+i).value))}
+[1,2].forEach(i=>$("ty"+i).onchange=()=>{const T=TYPES[$("ty"+i).value];if(T){$("st"+i).value=T.s;$("en"+i).value=T.e}hrs(i)});
+
+function open(e,d){
+  edit=e+"|"+d;const a=shifts[edit]||[],emp=EMP.find(x=>x.id===e),dd=new Date(d+"T12:00:00");
+  $("dt").textContent=emp.name+" · "+dd.toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+  [1,2].forEach(i=>{const s=a[i-1];$("ty"+i).value=s?s.type:"";$("st"+i).value=s?s.start:"";$("en"+i).value=s?s.end:"";$("pl"+i).value=s&&s.place?s.place:POINTS[0];hrs(i)});
+
+  $("del").classList.toggle("hide",!a.length);$("dlg").showModal();
+}
+$("cancel").onclick=()=>$("dlg").close();
+$("save").onclick=()=>{
+  let a=[1,2].map(i=>({type:$("ty"+i).value,start:$("st"+i).value,end:$("en"+i).value,place:$("pl"+i).value}))
+    .filter(s=>s.type);
+  const c=a.find(s=>s.type==="conge");if(c)a=[{type:"conge",start:"",end:""}];
+  a=a.map(s=>({...s,place:s.type==="conge"?"":s.place})).sort((x,y)=>(x.start||"").localeCompare(y.start||""));
+  if(a.length)shifts[edit]=a;else delete shifts[edit];
+  persist();$("dlg").close();render();
+};
+$("del").onclick=()=>{delete shifts[edit];persist();$("dlg").close();render()};
+$("prev").onclick=()=>{week=add(week,-7);render()};
+$("next").onclick=()=>{week=add(week,7);render()};
+fillWho();
+$("who").onchange=()=>{user=$("who").value;render()};
+$("flt").innerHTML=`<option value="">Tous les points de vente</option>`+POINTS.map(p=>`<option>${p}</option>`).join("");
+$("flt").onchange=()=>{filter=$("flt").value;render()};
+render();
+</script>
+</body>
+</html>
