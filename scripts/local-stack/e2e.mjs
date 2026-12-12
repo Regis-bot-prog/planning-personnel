@@ -78,6 +78,16 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.getByRole('button', { name: 'Oui, supprimer' }).click();
 	await page.waitForTimeout(800);
 	check((await cellText(page, 'E2 Centre', 4)).trim() === '+', 'Suppression effectuée');
+	// Copie vers d'autres jours
+	await page.getByRole('button', { name: 'E2 Centre, Jeu' }).click();
+	await page.locator('#ty0').selectOption('soir');
+	await page.getByLabel('Ven 18').check();
+	await page.getByLabel('Sam 19').check();
+	await page.screenshot({ path: `${OUT}/3b-gerant-copie.png` });
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.waitForTimeout(1000);
+	const copies = await Promise.all([3, 4, 5].map((i) => cellText(page, 'E2 Centre', i)));
+	check(copies.every((t) => t.includes('18:30–23:00')), 'Copie : service du jeudi recopié vendredi et samedi');
 	// Publier la Gare
 	await page.locator('.chip', { hasText: 'Gare' }).getByRole('button', { name: 'Valider et publier' }).click();
 	await page.getByRole('button', { name: 'Publier', exact: true }).click();

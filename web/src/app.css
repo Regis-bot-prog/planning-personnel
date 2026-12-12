@@ -63,6 +63,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .status{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .status .chip{display:flex;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px}
 .st-brouillon{color:var(--mute)}.st-soumise{color:var(--mi)}.st-publiee{color:var(--ok)}
+.copy{border:0;border-top:1px solid var(--line);margin:10px 0 0;padding:8px 0 0}.copy legend{font-size:13px;color:var(--mute);padding:0}
+.copy .days{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px}.copy label{display:flex;gap:6px;align-items:center;font-size:14px}.copy input{padding:0}
 .blk{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
 .ro{font-size:13px;color:var(--mute);background:var(--bg);border-radius:8px;padding:8px;margin-top:8px}
 @media print{header.top,.noprint,.bar button{display:none!important}main{max-width:none;padding:0}.grid{border:0;overflow:visible}.grid table{min-width:0;font-size:11px}.cell{border:0;min-height:0}body{background:#fff;color:#000}}

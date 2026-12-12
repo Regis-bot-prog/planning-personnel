@@ -4,7 +4,7 @@
 	import { saveDay } from './planning.js';
 	import { frenchError } from './supabase.js';
 	import { TYPES, canEditShift, canPlace, hhmm, validateDay, type DraftShift, type Kind, type PersonRow, type Shift } from './rules.js';
-	import { longDay } from './week.js';
+	import { DAYS, dayNum, longDay, mondayOf, weekDays } from './week.js';
 
 	// Fenêtre d'édition d'une journée : 2 services maximum (coupure), congé seul.
 	// Pour un responsable, les services d'un autre point de vente restent affichés en lecture.
@@ -13,6 +13,7 @@
 		day,
 		shifts,
 		published,
+		shiftsOn,
 		onclose,
 		onsaved
 	}: {
@@ -20,6 +21,8 @@
 		day: string;
 		shifts: Shift[];
 		published: boolean;
+		/** Services déjà prévus pour cette personne un autre jour (pour la copie). */
+		shiftsOn: (day: string) => Shift[];
 		onclose: () => void;
 		onsaved: () => void;
 	} = $props();
@@ -47,6 +50,29 @@
 	let error = $state('');
 	let busy = $state(false);
 	let confirmDelete = $state(false);
+	// Copie vers d'autres jours de la même semaine.
+	const week = untrack(() => weekDays(mondayOf(day)));
+	const otherDays = week.filter((d) => d !== untrack(() => day));
+	let copyTo = $state<string[]>([]);
+	const dayLabel = (d: string) => `${DAYS[week.indexOf(d)]} ${dayNum(d)}`;
+
+	async function copyDays(list: DraftShift[]): Promise<string[]> {
+		const failed: string[] = [];
+		for (const d of copyTo) {
+			const ro = shiftsOn(d).filter((s) => !canEditShift(auth.me, person, s));
+			const msg = validateDay([...ro.map((s) => ({ kind: s.kind, start: s.start_time, end: s.end_time, site: s.site_id })), ...list]);
+			if (msg) {
+				failed.push(`${dayLabel(d)} : ${msg}`);
+				continue;
+			}
+			try {
+				await saveDay(person.id, d, list);
+			} catch (e) {
+				failed.push(`${dayLabel(d)} : ${frenchError((e as Error).message)}`);
+			}
+		}
+		return failed;
+	}
 
 	$effect(() => {
 		dlg?.showModal();
@@ -65,7 +91,7 @@
 		(Object.keys(TYPES) as Kind[]).filter((k) => k !== 'conge' || !isResp || person.home_site === me?.home_site)
 	);
 
-	async function save(list: DraftShift[]) {
+	async function save(list: DraftShift[], copy = false) {
 		error = '';
 		const all = [
 			...readonly.map((s) => ({ kind: s.kind, start: s.start_time, end: s.end_time, site: s.site_id })),
@@ -76,8 +102,10 @@
 		busy = true;
 		try {
 			await saveDay(person.id, day, list);
+			const failed = copy && list.length ? await copyDays(list) : [];
 			onsaved();
-			dlg?.close();
+			if (failed.length) error = `Enregistré, mais la copie n'a pas pu se faire pour : ${failed.join(' ; ')}`;
+			else dlg?.close();
 		} catch (e) {
 			error = frenchError((e as Error).message);
 		} finally {
@@ -91,7 +119,7 @@
 			.filter((b) => b.kind)
 			.map((b) => ({ kind: b.kind as Kind, start: b.start, end: b.end, site: b.kind === 'conge' ? null : b.site }));
 		if (list.some((s) => s.kind === 'conge')) list = [{ kind: 'conge', start: '', end: '', site: null }];
-		save(list);
+		save(list, true);
 	}
 </script>
 
@@ -140,6 +168,15 @@
 			{#if slots === 2}
 				<p class="note" style="margin:10px 0 0">Pour une coupure, renseignez le service 1 (midi) et le service 2 (soir). Un service qui finit après minuit est compté jusqu'au lendemain.</p>
 			{/if}
+			<fieldset class="copy">
+				<legend>Copier aussi ces services vers</legend>
+				<div class="days">
+					{#each otherDays as d (d)}
+						<label><input type="checkbox" value={d} bind:group={copyTo} /> {dayLabel(d)}</label>
+					{/each}
+				</div>
+				{#if copyTo.length}<p class="note" style="margin:6px 0 0">Les services déjà prévus ces jours-là seront remplacés.</p>{/if}
+			</fieldset>
 			{#if published}<p class="note" style="margin:10px 0 0">Semaine publiée : la personne et le gérant seront prévenus du changement.</p>{/if}
 			{#if error}<p class="err" role="alert">{error}</p>{/if}
 

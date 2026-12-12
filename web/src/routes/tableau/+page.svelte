@@ -193,6 +193,7 @@
 		day={e.day}
 		shifts={of(e.person, e.day)}
 		published={dayPublished(e.person, of(e.person, e.day))}
+		shiftsOn={(d) => of(e.person, d)}
 		onclose={() => (editing = null)}
 		onsaved={() => {
 			info = '';
