@@ -58,8 +58,12 @@ Deno.serve(async (req) => {
       );
       if (error || !data.user) return reply(400, { erreur: 'Création du compte impossible : ' + (error?.message ?? '') });
       authId = data.user.id;
-      const { error: linkErr } = await admin.from('people').update({ auth_user_id: authId }).eq('id', person.id);
-      if (linkErr) return reply(500, { erreur: 'Liaison du compte impossible' });
+      // Le compte confirmé est normalement déjà relié par la base (déclencheur link_auth_user).
+      const { data: linked } = await admin.from('people').select('auth_user_id').eq('id', person.id).maybeSingle();
+      if (linked?.auth_user_id !== authId) {
+        const { error: linkErr } = await admin.from('people').update({ auth_user_id: authId }).eq('id', person.id);
+        if (linkErr) return reply(500, { erreur: 'Liaison du compte impossible : ' + linkErr.message });
+      }
     }
 
     // Envoie le lien de connexion (et le code à 6 chiffres) par e-mail, ou le code par SMS.
