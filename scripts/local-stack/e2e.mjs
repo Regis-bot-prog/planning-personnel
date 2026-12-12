@@ -206,6 +206,26 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.context().close();
 }
 
+// --- Gérant sur téléphone : PDF au lieu de l'impression
+{
+	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris', acceptDownloads: true });
+	const token = jwt(users.G);
+	const session = { access_token: token, refresh_token: 'x', token_type: 'bearer', expires_in: 86400,
+		expires_at: Math.floor(Date.now() / 1000) + 86400, user: { id: users.G, aud: 'authenticated', role: 'authenticated', email: 'x@test' } };
+	await ctx.addInitScript((s) => localStorage.setItem('sb-localhost-auth-token', s), JSON.stringify(session));
+	const page = await ctx.newPage();
+	page.on('pageerror', (e) => { console.log('ERREUR JS mobile', e.message); failures++; });
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByText('E1 Centre').waitFor();
+	const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.getByRole('button', { name: 'Imprimer / PDF' }).click()]);
+	const path = `${OUT}/planning-telephone.pdf`;
+	await dl.saveAs(path);
+	const { readFileSync } = await import('node:fs');
+	const buf = readFileSync(path);
+	check(dl.suggestedFilename() === `planning-${W}.pdf` && buf.subarray(0, 5).toString() === '%PDF-' && buf.length > 2000, `Téléphone : PDF téléchargé (${dl.suggestedFilename()}, ${buf.length} octets)`);
+	await ctx.close();
+}
+
 await browser.close();
 console.log(failures ? `== ${failures} échec(s)` : '== tout est passé');
 process.exit(failures ? 1 : 0);

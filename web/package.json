@@ -29,6 +29,8 @@
 		"vitest": "^5.1.0"
 	},
 	"dependencies": {
-		"@supabase/supabase-js": "^2.120.0"
+		"@supabase/supabase-js": "^2.120.0",
+		"jspdf": "^4.2.1",
+		"jspdf-autotable": "^5.0.9"
 	}
 }

@@ -9,6 +9,7 @@
 	import WeekNav from '#lib/WeekNav.svelte';
 	import NotifyBanner from '#lib/NotifyBanner.svelte';
 	import DayEditor from '#lib/DayEditor.svelte';
+	import { shareOrDownload, weekPdf } from '#lib/pdf.js';
 
 	// Tableau employés × jours pour le gérant et les responsables.
 	const monday = $derived(weekFromParam(page.url.searchParams.get('semaine')));
@@ -98,6 +99,46 @@
 		}
 	}
 
+	// Impression : le navigateur sur ordinateur, un vrai fichier PDF sur téléphone
+	// (l'impression y est souvent bloquée, surtout dans l'application installée sur iPhone).
+	let pdfBusy = $state(false);
+	async function printOrPdf() {
+		if (!matchMedia('(pointer: coarse)').matches) return window.print();
+		pdfBusy = true;
+		error = '';
+		try {
+			const days = weekDays(monday);
+			const pdfRows = rows.map((p) => {
+				const t = totalsOf(p);
+				return {
+					name: p.full_name,
+					sub: p.role === 'gerant' ? 'Gérant' : `${auth.siteName(p.home_site)} · base ${formatHours(p.weekly_base)}`,
+					cells: days.map((d) => {
+						const list = of(p, d);
+						const shown = isGerant && filter != null ? list.filter((s) => s.site_id === filter) : list;
+						return {
+							text: shown.map((s) => cellText(s) + (s.site_id ? `\n${auth.siteName(s.site_id)}` : '')).join('\n'),
+							kind: shown[0]?.kind ?? null
+						};
+					}),
+					total: formatHours(t.shown) + (p.role !== 'gerant' && (filter == null || isResp) && t.overtime > 0 ? `\n+${formatHours(t.overtime)} sup.` : '')
+				};
+			});
+			const where = filter != null ? auth.siteName(filter) : 'Tous les points de vente';
+			const blob = await weekPdf(
+				`Planning · ${weekTitle(monday)}`,
+				where,
+				['Employé', ...days.map((d, i) => `${DAYS[i]} ${dayNum(d)}`), 'Total'],
+				pdfRows
+			);
+			await shareOrDownload(blob, `planning-${monday}${filter != null ? '-' + auth.siteName(filter).normalize('NFD').toLowerCase().replace(/[^a-z]+/g, '-') : ''}.pdf`);
+		} catch (e) {
+			error = 'Le PDF n\'a pas pu être créé : ' + (e as Error).message;
+		} finally {
+			pdfBusy = false;
+		}
+	}
+
 	const today = todayParis();
 	const cellText = (s: Shift) =>
 		s.kind === 'conge' ? 'Congé' : `${hhmm(s.start_time)}–${hhmm(s.end_time)}`;
@@ -135,7 +176,7 @@
 				{#each auth.sites as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
 			</select>
 		</label>
-		<button onclick={() => window.print()}>Imprimer / PDF</button>
+		<button disabled={pdfBusy} onclick={printOrPdf}>{pdfBusy ? 'Préparation du PDF…' : 'Imprimer / PDF'}</button>
 	{/if}
 	{#if canWrite(me)}
 		<button onclick={() => ask('copy', 0)}>Copier la semaine précédente</button>
