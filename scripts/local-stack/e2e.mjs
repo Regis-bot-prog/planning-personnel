@@ -368,6 +368,14 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 // --- Congé visible dans l'onglet d'un établissement
 {
 	const page = await as('G');
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByRole('tab', { name: 'Centre-ville' }).click();
+	await page.getByText('E1 Centre').waitFor();
+	const mar = await cellText(page, 'E1 Centre', 1);
+	check(mar.includes('Gare') && (await page.locator('tbody tr', { hasText: 'E1 Centre' }).locator('td.c').nth(1).locator('.sv.other').count()) === 1, 'Onglet Centre-ville : le service de E1 à la Gare est visible (grisé)');
+	await page.getByRole('tab', { name: 'Gare' }).click();
+	check((await cellText(page, 'E1 Centre', 0)).includes('Centre-ville') && (await cellText(page, 'E1 Centre', 1)).includes('Gare'), 'Onglet Gare : E1 apparaît avec tous ses services de la semaine');
+	await page.screenshot({ path: `${OUT}/deux-points-onglet.png`, fullPage: true });
 	await page.goto(`${APP}/tableau?semaine=2027-01-11`);
 	await page.getByRole('tab', { name: 'Centre-ville' }).click();
 	await page.getByRole('button', { name: 'E2 Centre, Lun' }).click();

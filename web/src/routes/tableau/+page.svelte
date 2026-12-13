@@ -147,7 +147,7 @@
 					sub: p.role === 'gerant' ? 'Gérant' : `${sitesOf(p)} · base ${formatHours(p.weekly_base)}`,
 					cells: days.map((d) => {
 						const list = of(p, d);
-						const shown = (isGerant || isAsst) && filter != null ? list.filter((s) => s.site_id === filter || s.kind === 'conge') : list;
+						const shown = list;
 						return {
 							text: shown.map((s) => cellText(s) + (s.site_id ? `\n${auth.siteName(s.site_id)}` : '')).join('\n'),
 							kind: shown[0]?.kind ?? null
@@ -244,7 +244,7 @@
 						</td>
 						{#each weekDays(monday) as d (d)}
 							{@const list = of(p, d)}
-							{@const shown = (isGerant || isAsst) && filter != null ? list.filter((s) => s.site_id === filter || s.kind === 'conge') : list}
+							{@const shown = list}
 							<td class="c">
 								<button
 									class="cell"
@@ -254,7 +254,7 @@
 									onclick={() => (editing = { person: p, day: d })}
 								>
 									{#each shown as s (s.id)}
-										<span class="sv t-{s.kind}" class:other={isMgr && s.site_id !== filter && s.kind !== 'conge'}>
+										<span class="sv t-{s.kind}" class:other={filter != null && s.site_id !== filter && s.kind !== 'conge'}>
 											{cellText(s)}{#if s.site_id}<br />{auth.siteName(s.site_id)}{/if}
 										</span>
 									{:else}
