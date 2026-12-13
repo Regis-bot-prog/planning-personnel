@@ -55,3 +55,8 @@ export async function renameSite(id: number, name: string) {
 	const { error } = await supabase.from('sites').update({ name }).eq('id', id);
 	if (error) throw error;
 }
+
+export async function setSiteCycle(id: number, show_cycle: boolean) {
+	const { error } = await supabase.from('sites').update({ show_cycle }).eq('id', id);
+	if (error) throw error;
+}

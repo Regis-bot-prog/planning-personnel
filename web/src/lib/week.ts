@@ -39,3 +39,9 @@ export function weekFromParam(param: string | null): string {
 	if (param && /^\d{4}-\d{2}-\d{2}$/.test(param) && !isNaN(toDate(param).getTime())) return mondayOf(param);
 	return mondayOf(todayParis());
 }
+
+/** Cycle de 4 semaines S1 à S4, en continu d'une année à l'autre (lundi 7/12/2026 = S3). */
+export function cycleOf(monday: string): string {
+	const weeks = Math.round((toDate(mondayOf(monday)).getTime() - toDate('2026-12-07').getTime()) / (7 * 86400000));
+	return `S${(((weeks + 2) % 4) + 4) % 4 + 1}`;
+}

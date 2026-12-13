@@ -73,7 +73,7 @@ class AuthState {
 	async refresh() {
 		const [{ data: me }, { data: sites }] = await Promise.all([
 			supabase.rpc('me').maybeSingle<Me>(),
-			supabase.from('sites').select('id, name').order('id')
+			supabase.from('sites').select('id, name, show_cycle').order('id')
 		]);
 		this.me = me ?? null;
 		this.sites = (sites as Site[] | null) ?? [];

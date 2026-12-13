@@ -24,3 +24,13 @@ describe('dates', () => {
 		expect(weekFromParam('nimporte')).toBe(mondayOf(todayParis()));
 	});
 });
+
+describe('cycle S1 à S4', () => {
+	it('suit le calendrier de Régis', async () => {
+		const { cycleOf } = await import('./week');
+		expect(['2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04'].map(cycleOf)).toEqual([
+			'S1', 'S2', 'S3', 'S4', 'S1', 'S2', 'S3'
+		]);
+		expect(cycleOf('2026-12-10')).toBe('S3');
+	});
+});

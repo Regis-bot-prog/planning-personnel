@@ -295,6 +295,23 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.context().close();
 }
 
+// --- Cycle S1 à S4
+{
+	const page = await as('G');
+	await page.goto(`${APP}/equipe`);
+	await page.getByText('Points de vente').waitFor();
+	await page.getByLabel('Cycle S1 à S4').first().check();
+	await page.getByText('Cycle S1 à S4 affiché').waitFor();
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByRole('tab', { name: 'Centre-ville' }).click();
+	await page.locator('.bar h2 .cycle').waitFor();
+	check((await page.locator('.bar h2').innerText()).includes('S4'), 'Cycle : semaine du 14 déc. = S4 sur Centre-ville');
+	await page.screenshot({ path: `${OUT}/19-cycle.png` });
+	await page.getByRole('tab', { name: 'Gare' }).click();
+	check(await page.locator('.bar h2 .cycle').count() === 0, 'Cycle : absent sur un point de vente non coché');
+	await page.context().close();
+}
+
 // --- Gérant sur téléphone : PDF au lieu de l'impression
 {
 	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris', acceptDownloads: true });

@@ -3,7 +3,7 @@
 	import { auth } from '#lib/auth.svelte.js';
 	import { STATUS_LABEL, copyPreviousWeek, loadWeek, publishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
-	import { DAYS, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
+	import { DAYS, cycleOf, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
 	import { canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
 	import { frenchError } from '#lib/supabase.js';
 	import WeekNav from '#lib/WeekNav.svelte';
@@ -146,7 +146,7 @@
 			});
 			const where = filter != null ? auth.siteName(filter) : 'Tous les points de vente';
 			const blob = await weekPdf(
-				`Planning · ${weekTitle(monday)}`,
+				`Planning · ${weekTitle(monday)}${filter != null && auth.sites.find((s) => s.id === filter)?.show_cycle ? ' · ' + cycleOf(monday) : ''}`,
 				where,
 				['Employé', ...days.map((d, i) => `${DAYS[i]} ${dayNum(d)}`), 'Total'],
 				pdfRows
@@ -166,7 +166,7 @@
 </script>
 
 <NotifyBanner />
-<WeekNav {monday} />
+<WeekNav {monday} cycle={filter != null && !!auth.sites.find((s) => s.id === filter)?.show_cycle} />
 <p class="note noprint">
 	{#if isGerant}
 		Touchez une case pour créer, modifier ou supprimer les services (2 par jour maximum, avec coupure).

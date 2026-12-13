@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { auth } from '#lib/auth.svelte.js';
 	import { normalizePhone } from '#lib/phone.js';
-	import { listPeople, renameSite, savePerson, teamAction, type PersonInput } from '#lib/team.js';
+	import { listPeople, renameSite, savePerson, setSiteCycle, teamAction, type PersonInput } from '#lib/team.js';
 	import { ROLE_LABEL, type Person, type Role, type Level } from '#lib/types.js';
 	import { mySites } from '#lib/rules.js';
 	import { goto } from '$app/navigation';
@@ -157,6 +157,15 @@
 	$effect(() => {
 		siteNames = Object.fromEntries(auth.sites.map((s) => [s.id, s.name]));
 	});
+	async function toggleCycle(id: number, on: boolean) {
+		try {
+			await setSiteCycle(id, on);
+			await auth.refresh();
+			info = on ? 'Cycle S1 à S4 affiché pour ce point de vente.' : 'Cycle S1 à S4 masqué pour ce point de vente.';
+		} catch (err) {
+			error = (err as Error).message;
+		}
+	}
 	async function saveSite(id: number) {
 		const name = (siteNames[id] ?? '').trim();
 		if (!name || name === auth.siteName(id)) return;
@@ -238,6 +247,9 @@
 	{#each auth.sites as s (s.id)}
 		<div class="row" style="margin-bottom:8px">
 			<input aria-label="Nom du point de vente {s.id}" bind:value={siteNames[s.id]} onchange={() => saveSite(s.id)} />
+			<label style="flex:0 0 auto;display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap">
+				<input type="checkbox" checked={s.show_cycle} onchange={(e) => toggleCycle(s.id, e.currentTarget.checked)} /> Cycle S1 à S4
+			</label>
 		</div>
 	{/each}
 </div>

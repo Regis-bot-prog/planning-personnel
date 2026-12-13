@@ -52,6 +52,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:10px 14px;font-weight:600;color:var(--mute)}
 .tabs button[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
 .bar{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.cycle{display:inline-block;margin-left:6px;padding:1px 9px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:14px;vertical-align:2px}
 .bar h2{flex:1;margin:0;font-size:17px;text-align:center}
 .day{display:flex;gap:12px;align-items:stretch;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
 .day.today{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}

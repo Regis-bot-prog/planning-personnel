@@ -35,6 +35,8 @@ export interface Person {
 export interface Site {
 	id: number;
 	name: string;
+	/** Afficher le cycle S1 à S4 sur le planning de ce point de vente. */
+	show_cycle: boolean;
 }
 
 export const ROLE_LABEL: Record<Role, string> = {
