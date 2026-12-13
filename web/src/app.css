@@ -85,3 +85,6 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .otable td,.otable th{text-align:center}
 .otable td:first-child,.otable th:first-child{text-align:left}
 .otable tfoot th{background:var(--soft,#eef1fc);border-top:2px solid var(--line)}
+/* Copier / coller une journée */
+.clip{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0 2px}
+.clip small{color:var(--mute);font-size:12px;line-height:1.3}

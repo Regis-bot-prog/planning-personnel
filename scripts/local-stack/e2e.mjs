@@ -365,6 +365,26 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await r.context().close();
 }
 
+// --- Copier la journée d'un employé et la coller sur un autre employé
+{
+	const page = await as('G');
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await page.getByRole('button', { name: 'E1 Centre, Lun' }).click();
+	await page.getByRole('button', { name: 'Copier', exact: true }).click();
+	check(await page.getByRole('button', { name: 'Copié ✓' }).isVisible(), 'Copier une journée : confirmé');
+	await page.getByRole('button', { name: 'Annuler' }).click();
+	await page.getByRole('button', { name: 'E3 Gare, Sam' }).click();
+	await page.getByRole('button', { name: 'Coller' }).click();
+	check(await page.locator('#ty0').inputValue() === 'midi' && await page.locator('#st0').inputValue() === '11:30', 'Coller : le service est repris dans la fenêtre');
+	await page.screenshot({ path: `${OUT}/coller-journee.png` });
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.waitForTimeout(800);
+	const sam = await cellText(page, 'E3 Gare', 5);
+	check(sam.includes('11:30–15:00') && sam.includes('Centre-ville'), 'Coller : lundi de E1 copié sur le samedi de E3');
+	await page.context().close();
+}
+
 // --- Congé visible dans l'onglet d'un établissement
 {
 	const page = await as('G');

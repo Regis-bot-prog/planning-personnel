@@ -5,6 +5,7 @@
 	import { frenchError } from './supabase.js';
 	import { TYPES, attachedTo, canEditShift, mySites, canPlace, hhmm, validateDay, type DraftShift, type Kind, type PersonRow, type Shift } from './rules.js';
 	import { DAYS, dayNum, longDay, mondayOf, weekDays } from './week.js';
+	import { clipboard } from './clipboard.svelte.js';
 
 	// Fenêtre d'édition d'une journée : 2 services maximum (coupure), congé seul.
 	// Pour un responsable, les services d'un autre point de vente restent affichés en lecture.
@@ -124,6 +125,33 @@
 		}
 	}
 
+	// Copier / coller une journée (vers un autre jour ou un autre employé).
+	const filled = $derived(blocks.filter((b) => b.kind));
+	let copied = $state(false);
+	const clipText = (list: { kind: Kind; start: string; end: string; site: number | null }[]) =>
+		list.map((b) => (b.kind === 'conge' ? 'Congé' : `${b.start}–${b.end}${b.site ? ' ' + auth.siteName(b.site) : ''}`)).join(' + ');
+	function copyDay() {
+		clipboard.value = {
+			from: `${person.full_name}, ${longDay(day)}`,
+			shifts: filled.map((b) => ({ kind: b.kind as Kind, start: b.start, end: b.end, site: b.kind === 'conge' ? null : b.site }))
+		};
+		copied = true;
+	}
+	function pasteDay() {
+		const clip = clipboard.value;
+		if (!clip) return;
+		const list = clip.shifts.some((s) => s.kind === 'conge') ? clip.shifts.filter((s) => s.kind === 'conge').slice(0, 1) : clip.shifts;
+		error = '';
+		if (list.some((s) => !kindOptions.includes(s.kind))) return (error = 'Vous ne pouvez pas poser ce type de service à cette personne.');
+		if (list.length > blocks.length) return (error = `Il ne reste que ${blocks.length} service possible ce jour-là.`);
+		blocks = blocks.map((b, i) => {
+			const c = list[i];
+			if (!c) return { kind: '', start: '', end: '', site: defaultSite() };
+			const okSite = c.site != null && siteChoices.some((x) => x.id === c.site) && !isResp;
+			return { kind: c.kind, start: c.start, end: c.end, site: okSite ? c.site : defaultSite() };
+		});
+	}
+
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		let list: DraftShift[] = blocks
@@ -157,6 +185,17 @@
 		<div class="acts"><button onclick={() => dlg?.close()}>Fermer</button></div>
 	{:else}
 		<form onsubmit={submit}>
+			<div class="clip">
+				{#if filled.length}
+					<button type="button" onclick={copyDay}>{copied ? 'Copié ✓' : 'Copier'}</button>
+				{/if}
+				{#if clipboard.value && !copied}
+					<button type="button" onclick={pasteDay}>Coller</button>
+					<small>{clipText(clipboard.value.shifts)}<br />copié de {clipboard.value.from}</small>
+				{:else if copied}
+					<small>Ouvrez maintenant le jour d'un autre employé (ou un autre jour) et touchez « Coller ».</small>
+				{/if}
+			</div>
 			{#each blocks as b, i (i)}
 				<div class="blk">
 					<label class="f" for="ty{i}">Service {readonly.length + i + 1}</label>
