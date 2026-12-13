@@ -102,7 +102,8 @@ class AuthState {
 	}
 
 	async signOut() {
-		await supabase.auth.signOut();
+		// « local » : ne déconnecte que cet appareil (par défaut, Supabase déconnecte tous les appareils).
+		await supabase.auth.signOut({ scope: 'local' });
 	}
 }
 
