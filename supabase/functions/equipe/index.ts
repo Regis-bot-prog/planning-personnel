@@ -71,6 +71,29 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Le compte doit porter l'adresse (ou le numéro) actuelle de la fiche : si elle a été
+    // corrigée après une première invitation, ou si le compte a disparu, on le remet d'aplomb.
+    const { data: existing } = await admin.auth.admin.getUserById(authId);
+    if (!existing?.user) {
+      const { data, error } = await admin.auth.admin.createUser(
+        viaSms ? { phone: person.phone, phone_confirm: true } : { email: person.email, email_confirm: true }
+      );
+      if (error || !data.user) return reply(400, { erreur: 'Création du compte impossible : ' + (error?.message ?? '') });
+      authId = data.user.id;
+      const { error: linkErr } = await admin.from('people').update({ auth_user_id: authId }).eq('id', person.id);
+      if (linkErr) return reply(500, { erreur: 'Liaison du compte impossible : ' + linkErr.message });
+    } else {
+      const u = existing.user;
+      const wantPhone = person.phone ? person.phone.replace(/^\+/, '') : null;
+      const patch: Record<string, unknown> = {};
+      if (person.email && (u.email ?? '').toLowerCase() !== person.email.toLowerCase()) Object.assign(patch, { email: person.email, email_confirm: true });
+      if (viaSms && wantPhone && (u.phone ?? '').replace(/^\+/, '') !== wantPhone) Object.assign(patch, { phone: person.phone, phone_confirm: true });
+      if (Object.keys(patch).length) {
+        const { error } = await admin.auth.admin.updateUserById(authId, patch);
+        if (error) return reply(400, { erreur: 'Mise à jour du compte impossible : ' + error.message });
+      }
+    }
+
     // Envoie le lien de connexion (et le code à 6 chiffres) par e-mail, ou le code par SMS.
     const sender = createClient(URL, ANON, { auth: { persistSession: false } });
     const { error: otpErr } = viaSms
