@@ -2,6 +2,23 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { Me, Site } from './types';
 
+// Copie de secours du jeton de renouvellement dans un cookie de longue durée.
+// Certaines « apps » web (Safari : Ajouter au Dock, écran d'accueil) perdent parfois
+// le stockage local à la fermeture ; le cookie, lui, est conservé. Au lancement, s'il
+// n'y a plus de session, on la reconstitue à partir de ce jeton.
+const RT_COOKIE = 'planning_rt';
+function saveRefreshToken(token: string | null) {
+	if (typeof document === 'undefined') return;
+	document.cookie = token
+		? `${RT_COOKIE}=${encodeURIComponent(token)}; Max-Age=${400 * 86400}; Path=/; SameSite=Strict; Secure`
+		: `${RT_COOKIE}=; Max-Age=0; Path=/; SameSite=Strict; Secure`;
+}
+function readRefreshToken(): string | null {
+	if (typeof document === 'undefined') return null;
+	const m = document.cookie.match(new RegExp(`(?:^|; )${RT_COOKIE}=([^;]*)`));
+	return m ? decodeURIComponent(m[1]) : null;
+}
+
 class AuthState {
 	session = $state<Session | null>(null);
 	me = $state<Me | null>(null);
@@ -18,9 +35,22 @@ class AuthState {
 	async start() {
 		if (this.#started) return;
 		this.#started = true;
-		const { data } = await supabase.auth.getSession();
+		// Demande au navigateur de ne pas effacer les données de l'application.
+		navigator.storage?.persist?.().catch(() => {});
+		let { data } = await supabase.auth.getSession();
+		if (!data.session) {
+			const rt = readRefreshToken();
+			if (rt) {
+				const r = await supabase.auth.refreshSession({ refresh_token: rt });
+				if (r.data.session) data = { session: r.data.session };
+				else if (r.error && r.error.name !== 'AuthRetryableFetchError') saveRefreshToken(null);
+			}
+		}
+		if (data.session?.refresh_token) saveRefreshToken(data.session.refresh_token);
 		await this.#apply(data.session);
-		supabase.auth.onAuthStateChange((_event, session) => {
+		supabase.auth.onAuthStateChange((event, session) => {
+			if (session?.refresh_token) saveRefreshToken(session.refresh_token);
+			else if (event === 'SIGNED_OUT') saveRefreshToken(null);
 			// Ne pas appeler Supabase directement dans ce rappel (recommandation de supabase-js).
 			setTimeout(() => this.#apply(session), 0);
 		});
