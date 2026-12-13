@@ -11,6 +11,10 @@ enable_signup = false
 # Jeton d'accès renouvelé automatiquement ; la session reste ouverte sur le téléphone.
 jwt_expiry = 3600
 enable_refresh_token_rotation = true
+# Un ancien jeton de renouvellement reste accepté 7 jours (10 s par défaut). Sans cela,
+# une réponse perdue (Mac en veille, app fermée pendant le renouvellement, copie locale
+# pas encore enregistrée) faisait fermer la session et redemander un code.
+refresh_token_reuse_interval = 604800
 
 [auth.email]
 # Connexion par e-mail active ; la création libre de comptes est fermée par auth.enable_signup.
