@@ -28,38 +28,85 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 	doc.setFontSize(9);
 	doc.setTextColor(93, 107, 122);
 	doc.text(clean(subtitle), 10, 18);
+	// Largeurs fixes : 277 mm utiles en A4 paysage.
+	const NAME_W = 36, TOTAL_W = 24, PAD = 1.5;
+	const DAY_W = (277 - NAME_W - TOTAL_W) / 7;
+	const isDay = (i: number) => i >= 1 && i <= 7;
+	const lineHeight = (fs: number) => (fs / doc.internal.scaleFactor) * doc.getLineHeightFactor();
+	// Taille de police d'une case jour : 8 pt, réduite si un nom (CAMBLAIN-CHATELAIN…) ne tient pas sur une ligne.
+	const fitSize = (texts: string[]) => {
+		const widest = Math.max(0, ...texts.flatMap((t) => clean(t).split('\n')).map((l) => doc.getStringUnitWidth(l)));
+		if (!widest) return 8;
+		const fs = ((DAY_W - 2 * PAD - 0.4) * doc.internal.scaleFactor) / widest;
+		return Math.max(5, Math.min(8, Math.floor(fs * 10) / 10));
+	};
+	// Même taille pour toutes les cases jour, calée sur le nom le plus long.
+	const dayFs = fitSize(rows.flatMap((r) => r.cells.flatMap((c) => c.map((x) => x.text))));
+	const RED: [number, number, number] = [178, 34, 52];
 	autoTable(doc, {
 		startY: 22,
 		margin: { left: 10, right: 10 },
 		head: [head.map(clean)],
 		// Une ligne vide entre deux services réserve la place de la séparation de couleur.
 		body: rows.map((r) => [clean(`${r.name}\n${r.sub}`), ...r.cells.map((c) => clean(c.map((x) => x.text).join('\n\n'))), clean(r.total)]),
-		styles: { fontSize: 8, cellPadding: 1.5, valign: 'top', lineColor: [221, 226, 232], lineWidth: 0.1 },
+		styles: { fontSize: 8, cellPadding: PAD, valign: 'top', lineColor: [221, 226, 232], lineWidth: 0.1, overflow: 'linebreak' },
 		headStyles: { fillColor: [47, 75, 208], textColor: 255 },
-		columnStyles: { 0: { cellWidth: 38, fontStyle: 'bold' } },
+		columnStyles: {
+			0: { cellWidth: NAME_W, fontStyle: 'bold' },
+			...Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((i) => [i, { cellWidth: DAY_W }])),
+			8: { cellWidth: TOTAL_W }
+		},
 		didParseCell: (d) => {
-			if (d.section !== 'body' || d.column.index < 1 || d.column.index > 7) return;
+			if (d.section !== 'body' || !isDay(d.column.index)) return;
 			const parts = rows[d.row.index].cells[d.column.index - 1];
+			d.cell.styles.fontSize = dayFs;
 			if (parts.length === 1) d.cell.styles.fillColor = FILL[parts[0].kind];
 		},
-		// Plusieurs services : une bande de couleur par service, dessinée à la main.
 		willDrawCell: (d) => {
-			if (d.section !== 'body' || d.column.index < 1 || d.column.index > 7) return;
+			if (d.section !== 'body') return;
+			const c = d.cell;
+			// Total : les heures sup. en rouge.
+			if (d.column.index === 8) {
+				const lines = c.text as string[];
+				if (!lines.some((l) => l.includes('sup.'))) return;
+				const bg = c.styles.fillColor;
+				if (bg !== false && bg != null) {
+					if (Array.isArray(bg)) doc.setFillColor(bg[0], bg[1], bg[2]);
+					else if (typeof bg === 'number') doc.setFillColor(bg, bg, bg);
+					else doc.setFillColor(bg);
+					doc.rect(c.x, c.y, c.width, c.height, 'F');
+				}
+				const lh = lineHeight(c.styles.fontSize);
+				lines.forEach((l, i) => {
+					if (l.includes('sup.')) {
+						doc.setTextColor(...RED);
+						doc.setFont('helvetica', 'bold');
+					} else {
+						doc.setTextColor(80, 80, 80);
+						doc.setFont('helvetica', 'normal');
+					}
+					doc.text(l, c.x + PAD, c.y + PAD + i * lh, { baseline: 'top' });
+				});
+				doc.setFont('helvetica', 'normal');
+				c.text = [];
+				c.styles.fillColor = false;
+				return;
+			}
+			// Plusieurs services : une bande de couleur par service, dessinée à la main.
+			if (!isDay(d.column.index)) return;
 			const parts = rows[d.row.index].cells[d.column.index - 1];
 			if (parts.length < 2) return;
-			const c = d.cell;
-			const pad = 1.5;
-			const lineH = (8 / doc.internal.scaleFactor) * doc.getLineHeightFactor();
-			const width = c.width - 2 * pad;
+			const lineH = lineHeight(c.styles.fontSize);
+			const width = c.width - 2 * PAD;
 			let top = c.y;
 			parts.forEach((part, i) => {
 				const lines = doc.splitTextToSize(clean(part.text), width) as string[];
 				const last = i === parts.length - 1;
-				const textTop = top + (i === 0 ? pad : lineH / 2);
+				const textTop = top + (i === 0 ? PAD : lineH / 2);
 				const bottom = last ? c.y + c.height : textTop + lines.length * lineH + lineH / 2;
 				doc.setFillColor(...FILL[part.kind]);
 				doc.rect(c.x, top, c.width, bottom - top, 'F');
-				doc.text(lines, c.x + pad, textTop, { baseline: 'top' });
+				doc.text(lines, c.x + PAD, textTop, { baseline: 'top' });
 				top = bottom;
 			});
 			c.text = [];
