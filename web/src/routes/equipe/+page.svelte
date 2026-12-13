@@ -50,7 +50,7 @@
 
 	// Gérants à part, en haut de la liste, puis la direction, puis l'équipe.
 	const group = (p: Person) => (p.role === 'gerant' ? 0 : p.role === 'assistant' ? 1 : 2);
-	const GROUP_LABEL = ['Gérance', 'Direction', 'Équipe'];
+	const GROUP_LABEL = ['Direction', 'Assistant', 'Équipe'];
 	const visible = $derived(people.filter((p) => showInactive || p.active).sort((a, b) => group(a) - group(b)));
 
 	// --- Fiche (création / modification)
