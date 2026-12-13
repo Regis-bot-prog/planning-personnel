@@ -5,7 +5,8 @@ import type { Kind } from './rules.js';
 export interface PdfRow {
 	name: string;
 	sub: string;
-	cells: { text: string; kind: Kind | null }[];
+	/** Un morceau par service de la journée (coupure = 2 morceaux, chacun sa couleur). */
+	cells: { text: string; kind: Kind }[][];
 	total: string;
 }
 
@@ -31,14 +32,38 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 		startY: 22,
 		margin: { left: 10, right: 10 },
 		head: [head.map(clean)],
-		body: rows.map((r) => [clean(`${r.name}\n${r.sub}`), ...r.cells.map((c) => clean(c.text)), clean(r.total)]),
+		// Une ligne vide entre deux services réserve la place de la séparation de couleur.
+		body: rows.map((r) => [clean(`${r.name}\n${r.sub}`), ...r.cells.map((c) => clean(c.map((x) => x.text).join('\n\n'))), clean(r.total)]),
 		styles: { fontSize: 8, cellPadding: 1.5, valign: 'top', lineColor: [221, 226, 232], lineWidth: 0.1 },
 		headStyles: { fillColor: [47, 75, 208], textColor: 255 },
 		columnStyles: { 0: { cellWidth: 38, fontStyle: 'bold' } },
 		didParseCell: (d) => {
 			if (d.section !== 'body' || d.column.index < 1 || d.column.index > 7) return;
-			const kind = rows[d.row.index].cells[d.column.index - 1].kind;
-			if (kind) d.cell.styles.fillColor = FILL[kind];
+			const parts = rows[d.row.index].cells[d.column.index - 1];
+			if (parts.length === 1) d.cell.styles.fillColor = FILL[parts[0].kind];
+		},
+		// Plusieurs services : une bande de couleur par service, dessinée à la main.
+		willDrawCell: (d) => {
+			if (d.section !== 'body' || d.column.index < 1 || d.column.index > 7) return;
+			const parts = rows[d.row.index].cells[d.column.index - 1];
+			if (parts.length < 2) return;
+			const c = d.cell;
+			const pad = 1.5;
+			const lineH = (8 / doc.internal.scaleFactor) * doc.getLineHeightFactor();
+			const width = c.width - 2 * pad;
+			let top = c.y;
+			parts.forEach((part, i) => {
+				const lines = doc.splitTextToSize(clean(part.text), width) as string[];
+				const last = i === parts.length - 1;
+				const textTop = top + (i === 0 ? pad : lineH / 2);
+				const bottom = last ? c.y + c.height : textTop + lines.length * lineH + lineH / 2;
+				doc.setFillColor(...FILL[part.kind]);
+				doc.rect(c.x, top, c.width, bottom - top, 'F');
+				doc.text(lines, c.x + pad, textTop, { baseline: 'top' });
+				top = bottom;
+			});
+			c.text = [];
+			c.styles.fillColor = false;
 		}
 	});
 	return doc.output('blob');

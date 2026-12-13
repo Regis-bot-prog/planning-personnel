@@ -144,14 +144,7 @@
 				return {
 					name: p.full_name,
 					sub: p.role === 'gerant' ? 'Gérant' : `${sitesOf(p)} · base ${formatHours(p.weekly_base)}`,
-					cells: days.map((d) => {
-						const list = of(p, d);
-						const shown = list;
-						return {
-							text: shown.map((s) => cellText(s) + (s.site_id ? `\n${auth.siteName(s.site_id)}` : '')).join('\n'),
-							kind: shown[0]?.kind ?? null
-						};
-					}),
+					cells: days.map((d) => of(p, d).map((s) => ({ text: cellText(s) + (s.site_id ? `\n${auth.siteName(s.site_id)}` : ''), kind: s.kind }))),
 					total: formatHours(t.shown) + (p.role !== 'gerant' && t.overtime > 0 ? `\n+${formatHours(t.overtime)} sup.` : '')
 				};
 			});
