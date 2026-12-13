@@ -29,7 +29,7 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 	doc.setTextColor(93, 107, 122);
 	doc.text(clean(subtitle), 10, 18);
 	// Largeurs fixes : 277 mm utiles en A4 paysage.
-	const NAME_W = 36, TOTAL_W = 24, PAD = 1.5;
+	const NAME_W = 36, TOTAL_W = 26, PAD = 1.5;
 	const DAY_W = (277 - NAME_W - TOTAL_W) / 7;
 	const isDay = (i: number) => i >= 1 && i <= 7;
 	const lineHeight = (fs: number) => (fs / doc.internal.scaleFactor) * doc.getLineHeightFactor();
