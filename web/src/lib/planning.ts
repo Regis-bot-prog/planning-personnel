@@ -82,12 +82,19 @@ export function watchChanges(onChange: () => void): () => void {
 		.on('postgres_changes', { event: '*', schema: 'public', table: 'shifts' }, bump)
 		.on('postgres_changes', { event: '*', schema: 'public', table: 'weeks' }, bump)
 		.subscribe();
-	// En revenant sur l'application (téléphone sorti de veille), on recharge aussi.
+	// En revenant sur l'application (téléphone sorti de veille, retour de réseau), on recharge
+	// aussi ; et, par sécurité, toutes les 30 secondes tant que l'écran est affiché (le direct
+	// peut être coupé sans prévenir sur téléphone).
 	const onVisible = () => document.visibilityState === 'visible' && bump();
+	const events = ['focus', 'pageshow', 'online'] as const;
 	document.addEventListener('visibilitychange', onVisible);
+	for (const ev of events) window.addEventListener(ev, onVisible);
+	const poll = setInterval(onVisible, 30_000);
 	return () => {
 		clearTimeout(timer);
+		clearInterval(poll);
 		document.removeEventListener('visibilitychange', onVisible);
+		for (const ev of events) window.removeEventListener(ev, onVisible);
 		supabase.removeChannel(channel);
 	};
 }
