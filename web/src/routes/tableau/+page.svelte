@@ -121,7 +121,7 @@
 			info =
 				action === 'submit'
 					? 'Semaine soumise : le gérant est prévenu.'
-					: `Semaine publiée pour ${auth.siteName(site)} : chaque employé concerné va être prévenu.`;
+					: `Semaine publiée pour ${auth.siteName(site)} : les employés concernés déjà invités vont être prévenus.`;
 			await load();
 		} catch (e) {
 			error = frenchError((e as Error).message);
@@ -306,9 +306,9 @@
 				</select><br />
 				Ses services seront recopiés dans la {weekTitle(monday).toLowerCase()}{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''}, jour par jour (lundi sur lundi, etc.).
 				Les journées déjà remplies ne seront pas modifiées.
-				{#if statusSites.some((s) => statusOf(s.id) === 'publiee')}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés concernés seront prévenus des ajouts.{/if}
+				{#if statusSites.some((s) => statusOf(s.id) === 'publiee')}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés concernés déjà invités seront prévenus des ajouts.{/if}
 			{:else if confirm.action === 'publish'}
-				Publier la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Les employés concernés la verront et seront prévenus.
+				Publier la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Les employés concernés la verront. Seuls ceux qui ont déjà été invités seront prévenus (e-mail et notification) ; les autres ne reçoivent rien.
 			{:else}
 				Soumettre la {weekTitle(monday).toLowerCase()} au gérant pour validation ?
 			{/if}
