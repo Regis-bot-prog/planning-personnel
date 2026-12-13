@@ -114,7 +114,7 @@
 		busy = true;
 		try {
 			await saveDay(person.id, day, list);
-			const failed = copy && list.length ? await copyDays(list) : [];
+			const failed = copy ? await copyDays(list) : [];
 			onsaved();
 			if (failed.length) error = `Enregistré, mais la copie n'a pas pu se faire pour : ${failed.join(' ; ')}`;
 			else dlg?.close();
@@ -129,7 +129,7 @@
 	const filled = $derived(blocks.filter((b) => b.kind));
 	let copied = $state(false);
 	const clipText = (list: { kind: Kind; start: string; end: string; site: number | null }[]) =>
-		list.map((b) => (b.kind === 'conge' ? 'Congé' : `${b.start}–${b.end}${b.site ? ' ' + auth.siteName(b.site) : ''}`)).join(' + ');
+		!list.length ? 'Aucun service' : list.map((b) => (b.kind === 'conge' ? 'Congé' : `${b.start}–${b.end}${b.site ? ' ' + auth.siteName(b.site) : ''}`)).join(' + ');
 	function copyDay() {
 		clipboard.value = {
 			from: `${person.full_name}, ${longDay(day)}`,
@@ -186,9 +186,7 @@
 	{:else}
 		<form onsubmit={submit}>
 			<div class="clip">
-				{#if filled.length}
-					<button type="button" onclick={copyDay}>{copied ? 'Copié ✓' : 'Copier'}</button>
-				{/if}
+				<button type="button" onclick={copyDay}>{copied ? 'Copié ✓' : 'Copier'}</button>
 				{#if clipboard.value && !copied}
 					<button type="button" onclick={pasteDay}>Coller</button>
 					<small>{clipText(clipboard.value.shifts)}<br />copié de {clipboard.value.from}</small>
@@ -225,7 +223,7 @@
 						<label><input type="checkbox" value={d} bind:group={copyTo} /> {dayLabel(d)}</label>
 					{/each}
 				</div>
-				{#if copyTo.length}<p class="note" style="margin:6px 0 0">Les services déjà prévus ces jours-là seront remplacés.</p>{/if}
+				{#if copyTo.length}<p class="note" style="margin:6px 0 0">{filled.length ? 'Les services déjà prévus ces jours-là seront remplacés.' : 'Aucun service : les jours cochés seront vidés.'}</p>{/if}
 			</fieldset>
 			{#if published}<p class="note" style="margin:10px 0 0">Semaine publiée : la personne et le gérant seront prévenus du changement.</p>{/if}
 			{#if error}<p class="err" role="alert">{error}</p>{/if}

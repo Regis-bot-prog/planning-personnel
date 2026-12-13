@@ -382,6 +382,13 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.waitForTimeout(800);
 	const sam = await cellText(page, 'E3 Gare', 5);
 	check(sam.includes('11:30–15:00') && sam.includes('Centre-ville'), 'Coller : lundi de E1 copié sur le samedi de E3');
+	// Journée sans service recopiée : vide le samedi.
+	await page.getByRole('button', { name: 'E3 Gare, Dim' }).click();
+	await page.getByLabel('Sam 19').check();
+	check(await page.getByText('les jours cochés seront vidés').isVisible(), 'Copie d’une journée vide : avertissement');
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.waitForTimeout(800);
+	check(!(await cellText(page, 'E3 Gare', 5)).includes('11:30'), 'Copie d’une journée vide : le samedi est vidé');
 	await page.context().close();
 }
 
