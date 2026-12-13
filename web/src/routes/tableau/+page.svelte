@@ -35,7 +35,16 @@
 	const isGerant = $derived(me?.role === 'gerant');
 	const isResp = $derived(me?.role === 'responsable');
 	// Filtre par point de vente : libre pour le gérant, verrouillé pour un responsable.
-	let gerantFilter = $state<number | null>(null);
+	// Gérant : un onglet par établissement (le dernier choisi est retenu), ou toute l'équipe.
+	const TAB_KEY = 'planning-onglet';
+	const savedTab = (() => {
+		try { const v = localStorage.getItem(TAB_KEY); return v === 'tous' ? null : v ? Number(v) : undefined; } catch { return undefined; }
+	})();
+	let gerantFilter = $state<number | null>(savedTab === undefined ? (auth.sites[0]?.id ?? null) : savedTab);
+	function pickTab(v: number | null) {
+		gerantFilter = v;
+		try { localStorage.setItem(TAB_KEY, v == null ? 'tous' : String(v)); } catch { /* navigation privée */ }
+	}
 	const filter = $derived(isResp ? (me?.home_site ?? null) : gerantFilter);
 
 	const shifts = $derived(data?.shifts ?? []);
@@ -46,7 +55,9 @@
 
 	// Statut de la semaine par point de vente (absence de ligne = brouillon).
 	const statusOf = (site: number): WeekStatus => data?.weeks.find((w) => w.site_id === site)?.status ?? 'brouillon';
-	const statusSites = $derived(isResp ? auth.sites.filter((s) => s.id === me?.home_site) : auth.sites);
+	const statusSites = $derived(
+		isResp ? auth.sites.filter((s) => s.id === me?.home_site) : gerantFilter != null ? auth.sites.filter((s) => s.id === gerantFilter) : auth.sites
+	);
 	const pubSite = (p: PersonRow, s: Shift) => s.site_id ?? p.home_site;
 	const dayPublished = (p: PersonRow, list: Shift[]) =>
 		list.some((s) => { const site = pubSite(p, s); return site != null && statusOf(site) === 'publiee'; }) ||
@@ -157,6 +168,16 @@
 	{/if}
 </p>
 
+{#if isGerant}<p class="onlyprint"><b>{filter != null ? auth.siteName(filter) : "Toute l'équipe"}</b></p>{/if}
+{#if isGerant}
+	<div class="tabs noprint" role="tablist" aria-label="Établissement">
+		{#each auth.sites as s (s.id)}
+			<button role="tab" aria-selected={gerantFilter === s.id} onclick={() => pickTab(s.id)}>{s.name}</button>
+		{/each}
+		<button role="tab" aria-selected={gerantFilter == null} onclick={() => pickTab(null)}>Toute l'équipe</button>
+	</div>
+{/if}
+
 <div class="status noprint">
 	{#each statusSites as s (s.id)}
 		{@const st = statusOf(s.id)}
@@ -170,14 +191,7 @@
 		</div>
 	{/each}
 	{#if isGerant}
-		<label style="margin-left:auto;font-size:13px;color:var(--mute)">
-			Point de vente
-			<select bind:value={gerantFilter}>
-				<option value={null}>Tous les points de vente</option>
-				{#each auth.sites as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
-			</select>
-		</label>
-		<button disabled={pdfBusy} onclick={printOrPdf}>{pdfBusy ? 'Préparation du PDF…' : 'Imprimer / PDF'}</button>
+		<button style="margin-left:auto" disabled={pdfBusy} onclick={printOrPdf}>{pdfBusy ? 'Préparation du PDF…' : 'Imprimer / PDF'}</button>
 	{/if}
 	{#if canWrite(me)}
 		<button onclick={() => ask('copy', 0)}>Copier la semaine précédente</button>
@@ -250,6 +264,7 @@
 		shifts={of(e.person, e.day)}
 		published={dayPublished(e.person, of(e.person, e.day))}
 		shiftsOn={(d) => of(e.person, d)}
+		site={isGerant ? filter : null}
 		onclose={() => (editing = null)}
 		onsaved={() => {
 			info = '';

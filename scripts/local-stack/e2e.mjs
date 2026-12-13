@@ -47,13 +47,17 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.waitForURL('**/tableau**');
 	await page.goto(`${APP}/tableau?semaine=${W}`);
 	await page.getByText('E1 Centre').waitFor();
+	check(await page.getByRole('tab', { name: 'Centre-ville' }).getAttribute('aria-selected') === 'true', 'Gérant : onglet du premier établissement ouvert par défaut');
+	check((await page.locator('.chip').count()) === 1 && (await page.locator('.chip').innerText()).includes('Centre-ville'), 'Onglet Centre-ville : seul son statut et son bouton de publication');
+	await page.screenshot({ path: `${OUT}/1a-gerant-onglet-centre.png`, fullPage: true });
+	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
 	check((await page.locator('tbody tr').count()) === 6, 'Gérant : 6 lignes (2 resp + 4 employés)');
 	check((await cellText(page, 'E1 Centre', 1)).includes('Gare'), 'Gérant : voit le service de E1 à la Gare');
 	await page.screenshot({ path: `${OUT}/1-gerant-tableau.png`, fullPage: true });
-	await page.getByRole('combobox').selectOption({ label: 'Gare' });
+	await page.getByRole('tab', { name: 'Gare' }).click();
 	check((await page.locator('tbody tr').count()) === 3, 'Filtre Gare : E1 (service à la Gare), E3 et Resp Gare (rattachés)');
 	await page.screenshot({ path: `${OUT}/2-gerant-filtre-gare.png`, fullPage: true });
-	await page.getByRole('combobox').selectOption({ label: 'Tous les points de vente' });
+	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
 	// Créer une coupure pour E2 vendredi (jour 4)
 	await page.getByRole('button', { name: 'E2 Centre, Ven' }).click();
 	await page.locator('#ty0').selectOption('midi');
@@ -106,7 +110,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check(names.includes('E3 Gare') && !names.includes('E4 Univ'), 'Resp : voit E3 (vient chez lui), pas E4');
 	check(await page.getByRole('button', { name: 'E3 Gare, Lun' }).isDisabled(), 'Resp : case de E3 le lundi (jour à la Gare) non modifiable');
 	check(!(await page.getByRole('button', { name: 'E3 Gare, Ven' }).isDisabled()), 'Resp : peut placer E3 un jour libre');
-	check(await page.getByRole('combobox').count() === 0, 'Resp : pas de choix de point de vente (filtre verrouillé)');
+	check(await page.getByRole('tab').count() === 0, 'Resp : pas de choix de point de vente (filtre verrouillé)');
 	await page.getByRole('button', { name: 'E3 Gare, Ven' }).click();
 	check(await page.locator('#ty0 option[value="conge"]').count() === 0, 'Resp : pas de congé pour un employé d’un autre point');
 	check(await page.locator('#ty0').isVisible(), 'Resp : fenêtre d’édition ouverte');
@@ -222,7 +226,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await dl.saveAs(path);
 	const { readFileSync } = await import('node:fs');
 	const buf = readFileSync(path);
-	check(dl.suggestedFilename() === `planning-${W}.pdf` && buf.subarray(0, 5).toString() === '%PDF-' && buf.length > 2000, `Téléphone : PDF téléchargé (${dl.suggestedFilename()}, ${buf.length} octets)`);
+	check(dl.suggestedFilename() === `planning-${W}-centre-ville.pdf` && buf.subarray(0, 5).toString() === '%PDF-' && buf.length > 2000, `Téléphone : PDF téléchargé (${dl.suggestedFilename()}, ${buf.length} octets)`);
 	await ctx.close();
 }
 

@@ -14,6 +14,7 @@
 		shifts,
 		published,
 		shiftsOn,
+		site = null,
 		onclose,
 		onsaved
 	}: {
@@ -23,6 +24,8 @@
 		published: boolean;
 		/** Services déjà prévus pour cette personne un autre jour (pour la copie). */
 		shiftsOn: (day: string) => Shift[];
+		/** Établissement proposé par défaut pour un nouveau service (onglet du gérant). */
+		site?: number | null;
 		onclose: () => void;
 		onsaved: () => void;
 	} = $props();
@@ -38,7 +41,8 @@
 	const slots = Math.max(0, 2 - readonly.length);
 
 	type Block = { kind: Kind | ''; start: string; end: string; site: number | null };
-	const defaultSite = () => (auth.me?.role === 'responsable' ? auth.me.home_site : person.home_site ?? auth.sites[0]?.id ?? 1);
+	const defaultSite = () =>
+		auth.me?.role === 'responsable' ? auth.me.home_site : (untrack(() => site) ?? person.home_site ?? auth.sites[0]?.id ?? 1);
 	let blocks = $state<Block[]>(
 		Array.from({ length: slots }, (_, i) => {
 			const s = editable[i];
