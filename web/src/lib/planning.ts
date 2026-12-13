@@ -67,6 +67,11 @@ export async function publishWeek(site: number, monday: string) {
 	if (error) throw error;
 }
 
+export async function unpublishWeek(site: number, monday: string) {
+	const { error } = await supabase.rpc('unpublish_week', { p_site: site, p_monday: monday });
+	if (error) throw error;
+}
+
 /**
  * Prévient quand la semaine change (modification par quelqu'un d'autre, publication),
  * pour que l'écran se mette à jour sans action. Renvoie la fonction d'arrêt.

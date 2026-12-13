@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { STATUS_LABEL, copyWeek, loadWeek, publishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
+	import { STATUS_LABEL, copyWeek, loadWeek, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, addDays, cycleOf, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
 	import { canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
@@ -80,7 +80,7 @@
 	}
 
 	// Soumission / publication
-	let confirm = $state<{ action: 'submit' | 'publish' | 'copy'; site: number } | null>(null);
+	let confirm = $state<{ action: 'submit' | 'publish' | 'copy' | 'unpublish'; site: number } | null>(null);
 	let confirmDlg = $state<HTMLDialogElement>();
 	let busy = $state(false);
 	// Semaine à recopier : la précédente par défaut, ou une autre au choix (12 semaines avant, 4 après).
@@ -94,7 +94,7 @@
 		const rel = d === -1 ? ' (précédente)' : d === 1 ? ' (suivante)' : '';
 		return `${weekTitle(m)}${showCycle ? ' · ' + cycleOf(m) : ''}${rel}`;
 	};
-	function ask(action: 'submit' | 'publish' | 'copy', site: number) {
+	function ask(action: 'submit' | 'publish' | 'copy' | 'unpublish', site: number) {
 		if (action === 'copy') copySource = addDays(monday, -7);
 		confirm = { action, site };
 		confirmDlg?.showModal();
@@ -113,6 +113,12 @@
 						: `${r.copied} journée${r.copied > 1 ? 's' : ''} recopiée${r.copied > 1 ? 's' : ''}` +
 							(r.kept ? `, ${r.kept} déjà remplie${r.kept > 1 ? 's' : ''} laissée${r.kept > 1 ? 's' : ''} telle${r.kept > 1 ? 's' : ''} quelle${r.kept > 1 ? 's' : ''}.` : '.');
 				if (r.failed.length) error = `Non recopié : ${r.failed.map(frenchError).join(' ; ')}`;
+				await load();
+				return;
+			}
+			if (action === 'unpublish') {
+				await unpublishWeek(site, monday);
+				info = `Publication annulée pour ${auth.siteName(site)} : la semaine est repassée en brouillon et les employés ne la voient plus.`;
 				await load();
 				return;
 			}
@@ -205,7 +211,9 @@
 		{@const st = statusOf(s.id)}
 		<div class="chip">
 			<span>{s.name} :</span> <b class="st-{st}">{STATUS_LABEL[st]}</b>
-			{#if isGerant && st !== 'publiee'}
+			{#if isGerant && st === 'publiee'}
+				<button onclick={() => ask('unpublish', s.id)}>Annuler la publication</button>
+			{:else if isGerant}
 				<button class="p" onclick={() => ask('publish', s.id)}>Valider et publier</button>
 			{:else if isMgr && canWrite(me) && st !== 'publiee'}
 				<button class="p" onclick={() => ask('submit', s.id)}>{st === 'soumise' ? 'Soumettre à nouveau' : 'Soumettre au gérant'}</button>
@@ -306,6 +314,8 @@
 				Ses services seront recopiés dans la {weekTitle(monday).toLowerCase()}{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''}, jour par jour (lundi sur lundi, etc.).
 				Les journées déjà remplies ne seront pas modifiées.
 				{#if statusSites.some((s) => statusOf(s.id) === 'publiee')}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés concernés déjà invités seront prévenus des ajouts.{/if}
+			{:else if confirm.action === 'unpublish'}
+				Annuler la publication de la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Elle repassera en brouillon et les employés ne la verront plus jusqu'à la prochaine publication. Aucun message ne leur est envoyé.
 			{:else if confirm.action === 'publish'}
 				Publier la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Les employés concernés la verront. Seuls ceux qui ont déjà été invités seront prévenus (e-mail et notification) ; les autres ne reçoivent rien.
 			{:else}
@@ -313,8 +323,8 @@
 			{/if}
 		</p>
 		<div class="acts">
-			<button onclick={() => confirmDlg?.close()}>Annuler</button>
-			<button class="p" disabled={busy} onclick={doConfirm}>{confirm.action === 'publish' ? 'Publier' : confirm.action === 'copy' ? 'Copier' : 'Soumettre'}</button>
+			<button onclick={() => confirmDlg?.close()}>{confirm.action === 'unpublish' ? 'Ne rien changer' : 'Annuler'}</button>
+			<button class="p" disabled={busy} onclick={doConfirm}>{confirm.action === 'publish' ? 'Publier' : confirm.action === 'copy' ? 'Copier' : confirm.action === 'unpublish' ? 'Annuler la publication' : 'Soumettre'}</button>
 		</div>
 	{/if}
 </dialog>

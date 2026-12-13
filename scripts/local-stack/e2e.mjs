@@ -74,7 +74,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.locator('#ty1').selectOption('continu');
 	await page.getByRole('button', { name: 'Enregistrer' }).click();
 	check(await page.getByText('se chevauchent').isVisible(), 'Gérant : chevauchement signalé');
-	await page.getByRole('button', { name: 'Annuler' }).click();
+	await page.getByRole('button', { name: 'Annuler', exact: true }).click();
 	// Suppression avec confirmation
 	await page.getByRole('button', { name: 'E2 Centre, Ven' }).click();
 	await page.getByRole('button', { name: 'Supprimer' }).click();
@@ -122,7 +122,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	// Employé du Centre avec un service à la Gare : service Gare en lecture seule
 	await page.getByRole('button', { name: 'E1 Centre, Mar' }).click();
 	check(await page.getByText('non modifiable').isVisible(), 'Resp : service Gare de son employé affiché en lecture');
-	await page.getByRole('button', { name: 'Annuler' }).click();
+	await page.getByRole('button', { name: 'Annuler', exact: true }).click();
 	await page.screenshot({ path: `${OUT}/5-resp-tableau.png`, fullPage: true });
 	check(await page.getByRole('button', { name: /Soumettre/ }).count() === 0, 'Resp : pas de soumission sur une semaine déjà publiée');
 	await page.getByRole('button', { name: 'Semaine suivante' }).click();
@@ -388,7 +388,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.getByRole('button', { name: 'E1 Centre, Lun' }).click();
 	await page.getByRole('button', { name: 'Copier', exact: true }).click();
 	check(await page.getByRole('button', { name: 'Copié ✓' }).isVisible(), 'Copier une journée : confirmé');
-	await page.getByRole('button', { name: 'Annuler' }).click();
+	await page.getByRole('button', { name: 'Annuler', exact: true }).click();
 	await page.getByRole('button', { name: 'E3 Gare, Sam' }).click();
 	await page.getByRole('button', { name: 'Coller' }).click();
 	check(await page.locator('#ty0').inputValue() === 'midi' && await page.locator('#st0').inputValue() === '11:30', 'Coller : le service est repris dans la fenêtre');
@@ -464,6 +464,20 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 		check(!new URL(p.url()).pathname.startsWith('/heures'), `Heures sup. : ${who} renvoyé ailleurs`);
 		await p.context().close();
 	}
+}
+
+// --- Annuler une publication faite par erreur
+{
+	const page = await as('G');
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByRole('tab', { name: 'Gare' }).click();
+	await page.locator('.chip').getByRole('button', { name: 'Annuler la publication' }).click();
+	await page.screenshot({ path: `${OUT}/annuler-publication.png` });
+	await page.locator('dialog').getByRole('button', { name: 'Annuler la publication' }).click();
+	await page.getByRole('status').waitFor();
+	await page.waitForTimeout(600);
+	check((await page.locator('.chip').innerText()).includes('Brouillon') && await page.locator('.chip').getByRole('button', { name: 'Valider et publier' }).isVisible(), 'Annuler la publication : la semaine repasse en brouillon');
+	await page.context().close();
 }
 
 await browser.close();
