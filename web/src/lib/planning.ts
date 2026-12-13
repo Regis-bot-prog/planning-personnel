@@ -106,23 +106,25 @@ export const STATUS_LABEL: Record<WeekStatus, string> = {
 };
 
 /**
- * Reprend la semaine précédente pour les personnes données : chaque journée vide cette
- * semaine reçoit les services de la même journée une semaine plus tôt. Les journées
+ * Reprend une autre semaine (la précédente par défaut) pour les personnes données : chaque
+ * journée vide cette semaine reçoit les services du même jour de la semaine source. Les journées
  * déjà remplies ne sont pas touchées. Seuls les services que le connecté peut modifier
  * sont recopiés.
  */
-export async function copyPreviousWeek(
+export async function copyWeek(
 	me: Me | null,
 	people: PersonRow[],
 	current: Shift[],
-	monday: string
+	monday: string,
+	source = addDays(monday, -7)
 ): Promise<{ copied: number; kept: number; failed: string[] }> {
-	const prev = (await loadWeek(addDays(monday, -7))).shifts;
+	if (source === monday) return { copied: 0, kept: 0, failed: [] };
+	const prev = (await loadWeek(source)).shifts;
 	let copied = 0, kept = 0;
 	const failed: string[] = [];
 	for (const p of people) {
 		for (let i = 0; i < 7; i++) {
-			const from = addDays(monday, i - 7), to = addDays(monday, i);
+			const from = addDays(source, i), to = addDays(monday, i);
 			const src = prev.filter((s) => s.person_id === p.id && s.day === from && canEditShift(me, p, s));
 			if (!src.length) continue;
 			const existing = current.filter((s) => s.person_id === p.id && s.day === to);

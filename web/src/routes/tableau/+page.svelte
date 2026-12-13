@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { STATUS_LABEL, copyPreviousWeek, loadWeek, publishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
+	import { STATUS_LABEL, copyWeek, loadWeek, publishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
-	import { DAYS, cycleOf, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
+	import { DAYS, addDays, cycleOf, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
 	import { canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
 	import { frenchError } from '#lib/supabase.js';
 	import WeekNav from '#lib/WeekNav.svelte';
@@ -83,7 +83,19 @@
 	let confirm = $state<{ action: 'submit' | 'publish' | 'copy'; site: number } | null>(null);
 	let confirmDlg = $state<HTMLDialogElement>();
 	let busy = $state(false);
+	// Semaine à recopier : la précédente par défaut, ou une autre au choix (12 semaines avant, 4 après).
+	let copySource = $state('');
+	const copyChoices = $derived(
+		[...Array.from({ length: 12 }, (_, i) => addDays(monday, -7 * (i + 1))), ...Array.from({ length: 4 }, (_, i) => addDays(monday, 7 * (i + 1)))]
+	);
+	const showCycle = $derived(auth.sites.some((s) => s.show_cycle && (filter == null || s.id === filter)));
+	const choiceLabel = (m: string) => {
+		const d = (Date.parse(m) - Date.parse(monday)) / (7 * 86400000);
+		const rel = d === -1 ? ' (précédente)' : d === 1 ? ' (suivante)' : '';
+		return `${weekTitle(m)}${showCycle ? ' · ' + cycleOf(m) : ''}${rel}`;
+	};
 	function ask(action: 'submit' | 'publish' | 'copy', site: number) {
+		if (action === 'copy') copySource = addDays(monday, -7);
 		confirm = { action, site };
 		confirmDlg?.showModal();
 	}
@@ -94,10 +106,10 @@
 		const { action, site } = confirm;
 		try {
 			if (action === 'copy') {
-				const r = await copyPreviousWeek(me, rows, shifts, monday);
+				const r = await copyWeek(me, rows, shifts, monday, copySource);
 				info =
 					r.copied === 0 && r.kept === 0
-						? 'Rien à recopier : la semaine précédente est vide pour les personnes affichées.'
+						? 'Rien à recopier : la semaine choisie est vide pour les personnes affichées.'
 						: `${r.copied} journée${r.copied > 1 ? 's' : ''} recopiée${r.copied > 1 ? 's' : ''}` +
 							(r.kept ? `, ${r.kept} déjà remplie${r.kept > 1 ? 's' : ''} laissée${r.kept > 1 ? 's' : ''} telle${r.kept > 1 ? 's' : ''} quelle${r.kept > 1 ? 's' : ''}.` : '.');
 				if (r.failed.length) error = `Non recopié : ${r.failed.map(frenchError).join(' ; ')}`;
@@ -205,7 +217,7 @@
 		<button style="margin-left:auto" disabled={pdfBusy} onclick={printOrPdf}>{pdfBusy ? 'Préparation du PDF…' : 'Imprimer / PDF'}</button>
 	{/if}
 	{#if canWrite(me)}
-		<button onclick={() => ask('copy', 0)}>Copier la semaine précédente</button>
+		<button onclick={() => ask('copy', 0)}>Copier une semaine…</button>
 	{/if}
 </div>
 
@@ -288,8 +300,12 @@
 	{#if confirm}
 		<p style="margin:0">
 			{#if confirm.action === 'copy'}
-				Recopier dans cette semaine les services de la semaine précédente{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''} ?
-				Les journées déjà remplies cette semaine ne seront pas modifiées.
+				<label for="copysrc"><b>Semaine à recopier</b></label><br />
+				<select id="copysrc" bind:value={copySource} style="margin:6px 0 10px;max-width:100%">
+					{#each copyChoices as m (m)}<option value={m}>{choiceLabel(m)}</option>{/each}
+				</select><br />
+				Ses services seront recopiés dans la {weekTitle(monday).toLowerCase()}{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''}, jour par jour (lundi sur lundi, etc.).
+				Les journées déjà remplies ne seront pas modifiées.
 				{#if statusSites.some((s) => statusOf(s.id) === 'publiee')}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés concernés seront prévenus des ajouts.{/if}
 			{:else if confirm.action === 'publish'}
 				Publier la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Les employés concernés la verront et seront prévenus.

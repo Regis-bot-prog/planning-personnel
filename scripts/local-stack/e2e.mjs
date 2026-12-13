@@ -191,8 +191,9 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 {
 	const page = await as('G');
 	await page.goto(`${APP}/tableau?semaine=2026-12-28`);
-	await page.getByRole('button', { name: 'Copier la semaine précédente' }).waitFor();
-	await page.getByRole('button', { name: 'Copier la semaine précédente' }).click();
+	await page.getByRole('button', { name: 'Copier une semaine…' }).waitFor();
+	await page.getByRole('button', { name: 'Copier une semaine…' }).click();
+	check(await page.locator('#copysrc').inputValue() === '2026-12-21', 'Copie : semaine précédente choisie par défaut');
 	await page.screenshot({ path: `${OUT}/9-copie-semaine.png` });
 	await page.getByRole('button', { name: 'Copier', exact: true }).click();
 	await page.getByRole('status').waitFor();
@@ -200,13 +201,23 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const msg = await page.getByRole('status').innerText();
 	check(/recopiée|Rien à recopier/.test(msg), `Copie de semaine : message affiché (${msg})`);
 	await page.goto(`${APP}/tableau?semaine=2026-12-21`);
-	await page.getByRole('button', { name: 'Copier la semaine précédente' }).click();
+	await page.getByRole('button', { name: 'Copier une semaine…' }).click();
 	await page.getByRole('button', { name: 'Copier', exact: true }).click();
 	await page.getByRole('status').waitFor();
 	await page.waitForTimeout(800);
 	const jeu = await cellText(page, 'E2 Centre', 3);
 	check(jeu.includes('18:30–23:00'), 'Copie de semaine : soir du jeudi de E2 repris la semaine suivante');
 	await page.screenshot({ path: `${OUT}/10-copie-semaine-faite.png`, fullPage: true });
+	// Copier une semaine plus ancienne : la semaine du 14/12 recopiée dans celle du 4/01.
+	await page.goto(`${APP}/tableau?semaine=2027-01-04`);
+	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await page.getByRole('button', { name: 'Copier une semaine…' }).click();
+	await page.locator('#copysrc').selectOption('2026-12-14');
+	await page.screenshot({ path: `${OUT}/copie-semaine-choix.png` });
+	await page.getByRole('button', { name: 'Copier', exact: true }).click();
+	await page.getByRole('status').waitFor();
+	await page.waitForTimeout(800);
+	check((await cellText(page, 'E1 Centre', 0)).includes('11:30–15:00'), 'Copie d’une semaine au choix : lundi midi de E1 (semaine du 14/12) repris le 4/01');
 	await page.context().close();
 }
 
