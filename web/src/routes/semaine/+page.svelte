@@ -62,7 +62,7 @@
 						<div class="gap">Coupure de {hhmm(list[0].end_time)} à {hhmm(list[1].start_time)}</div>
 					{/if}
 				</div>
-			{:else if mine.length}
+			{:else if mine.length || published}
 				<div class="off">Repos</div>
 			{/if}
 		</div>
