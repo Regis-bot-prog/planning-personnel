@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { STATUS_LABEL, copyWeek, loadWeek, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
+	import { statusLabel, copyWeek, loadWeek, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, addDays, cycleOf, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
 	import { canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
@@ -63,14 +63,17 @@
 	const totalsOf = (p: PersonRow) => weekTotals(timed(shifts.filter((s) => s.person_id === p.id)), p.weekly_base, filter);
 
 	// Statut de la semaine par point de vente (absence de ligne = brouillon).
-	const statusOf = (site: number): WeekStatus => data?.weeks.find((w) => w.site_id === site)?.status ?? 'brouillon';
+	const weekOf = (site: number) => data?.weeks.find((w) => w.site_id === site);
+	const statusOf = (site: number): WeekStatus => weekOf(site)?.status ?? 'brouillon';
+	// Déjà publiée (même si des modifications attendent la validation du gérant).
+	const wasPublished = (site: number) => !!weekOf(site)?.published_at || statusOf(site) === 'publiee';
 	const statusSites = $derived(
 		isResp ? auth.sites.filter((s) => s.id === me?.home_site) : gerantFilter != null ? auth.sites.filter((s) => s.id === gerantFilter) : auth.sites
 	);
 	const pubSite = (p: PersonRow, s: Shift) => s.site_id ?? p.home_site;
 	const dayPublished = (p: PersonRow, list: Shift[]) =>
-		list.some((s) => { const site = pubSite(p, s); return site != null && statusOf(site) === 'publiee'; }) ||
-		(list.length === 0 && filter != null && statusOf(filter) === 'publiee');
+		list.some((s) => { const site = pubSite(p, s); return site != null && wasPublished(site); }) ||
+		(list.length === 0 && filter != null && wasPublished(filter));
 
 	// Édition
 	let editing = $state<{ person: PersonRow; day: string } | null>(null);
@@ -210,11 +213,12 @@
 	{#each statusSites as s (s.id)}
 		{@const st = statusOf(s.id)}
 		<div class="chip">
-			<span>{s.name} :</span> <b class="st-{st}">{STATUS_LABEL[st]}</b>
-			{#if isGerant && st === 'publiee'}
-				<button onclick={() => ask('unpublish', s.id)}>Annuler la publication</button>
-			{:else if isGerant}
+			<span>{s.name} :</span> <b class="st-{st}">{statusLabel(weekOf(s.id))}</b>
+			{#if isGerant && st !== 'publiee'}
 				<button class="p" onclick={() => ask('publish', s.id)}>Valider et publier</button>
+			{/if}
+			{#if isGerant && wasPublished(s.id)}
+				<button onclick={() => ask('unpublish', s.id)}>Annuler la publication</button>
 			{:else if isMgr && canWrite(me) && st !== 'publiee'}
 				<button class="p" onclick={() => ask('submit', s.id)}>{st === 'soumise' ? 'Soumettre à nouveau' : 'Soumettre au gérant'}</button>
 			{/if}

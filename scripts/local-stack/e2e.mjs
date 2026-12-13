@@ -124,7 +124,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check(await page.getByText('non modifiable').isVisible(), 'Resp : service Gare de son employé affiché en lecture');
 	await page.getByRole('button', { name: 'Annuler', exact: true }).click();
 	await page.screenshot({ path: `${OUT}/5-resp-tableau.png`, fullPage: true });
-	check(await page.getByRole('button', { name: /Soumettre/ }).count() === 0, 'Resp : pas de soumission sur une semaine déjà publiée');
+	check((await page.locator('.chip').innerText()).includes('Modifiée, à valider'), 'Resp : semaine publiée modifiée, en attente de validation du gérant');
 	await page.getByRole('button', { name: 'Semaine suivante' }).click();
 	await page.locator('.chip').getByRole('button', { name: 'Soumettre au gérant' }).click();
 	await page.getByRole('button', { name: 'Soumettre', exact: true }).click();
@@ -464,6 +464,39 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 		check(!new URL(p.url()).pathname.startsWith('/heures'), `Heures sup. : ${who} renvoyé ailleurs`);
 		await p.context().close();
 	}
+}
+
+// --- Revalidation : modification par l'assistant d'une semaine publiée
+{
+	const a = await as('A');
+	await a.goto(`${APP}/tableau?semaine=${W}`);
+	await a.getByRole('tab', { name: 'Centre-ville' }).click();
+	await a.getByRole('button', { name: 'E1 Centre, Mer' }).click();
+	check((await a.locator('dialog[open]').innerText()).includes('le gérant doit valider'), 'Assistant : prévenu que le gérant doit valider');
+	await a.locator('#ty0').selectOption('midi');
+	await a.getByRole('button', { name: 'Enregistrer' }).click();
+	await a.waitForTimeout(800);
+	check((await a.locator('.chip').innerText()).includes('Modifiée, à valider'), 'Semaine publiée modifiée : « Modifiée, à valider »');
+	await a.context().close();
+	const e = await as('E1');
+	await e.goto(`${APP}/semaine?semaine=${W}`);
+	await e.getByText('Repos').first().waitFor();
+	const wed = await e.locator('.day').nth(2).innerText();
+	check(!wed.includes('11:30'), 'Employé : ne voit pas le changement avant validation');
+	await e.context().close();
+	const g = await as('G');
+	await g.goto(`${APP}/tableau?semaine=${W}`);
+	await g.getByRole('tab', { name: 'Centre-ville' }).click();
+	await g.screenshot({ path: `${OUT}/a-valider.png`, fullPage: true });
+	await g.locator('.chip').getByRole('button', { name: 'Valider et publier' }).click();
+	await g.locator('dialog[open]').getByRole('button', { name: 'Publier', exact: true }).click();
+	await g.getByRole('status').waitFor();
+	await g.context().close();
+	const e2 = await as('E1');
+	await e2.goto(`${APP}/semaine?semaine=${W}`);
+	await e2.getByText('Repos').first().waitFor();
+	check((await e2.locator('.day').nth(2).innerText()).includes('11:30'), 'Employé : voit le changement après validation du gérant');
+	await e2.context().close();
 }
 
 // --- Annuler une publication faite par erreur

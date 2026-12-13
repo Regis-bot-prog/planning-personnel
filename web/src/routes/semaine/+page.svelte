@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { loadWeek, watchChanges, type WeekData } from '#lib/planning.js';
+	import { loadMine, watchChanges, type WeekRow } from '#lib/planning.js';
 	import { formatHours, shiftHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, dayMonth, todayParis, weekDays, weekFromParam } from '#lib/week.js';
 	import { TYPES, hhmm, type Shift } from '#lib/rules.js';
@@ -11,12 +11,12 @@
 	// Vue de l'employé : uniquement son planning, et seulement les semaines publiées
 	// (la base ne lui renvoie rien d'autre).
 	const monday = $derived(weekFromParam(page.url.searchParams.get('semaine')));
-	let data = $state<WeekData | null>(null);
+	let data = $state<{ shifts: Shift[]; weeks: WeekRow[] } | null>(null);
 	let error = $state('');
 
 	async function load(m: string) {
 		try {
-			const d = await loadWeek(m);
+			const d = await loadMine(m);
 			if (m === monday) data = d;
 			error = '';
 		} catch (e) {
@@ -32,7 +32,7 @@
 	const byDay = (day: string) => mine.filter((s) => s.day === day);
 	const base = $derived(Number(auth.me?.weekly_base ?? 0));
 	const totals = $derived(weekTotals(mine.map((s) => ({ start: s.start_time, end: s.end_time, site: s.site_id })), base));
-	const published = $derived((data?.weeks ?? []).some((w) => w.status === 'publiee'));
+	const published = $derived((data?.weeks ?? []).some((w) => w.published_at != null));
 	const today = todayParis();
 
 	const time = (s: Shift) => (s.kind === 'conge' ? 'Toute la journée' : `${hhmm(s.start_time)} – ${hhmm(s.end_time)}`);

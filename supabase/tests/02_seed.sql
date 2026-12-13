@@ -27,6 +27,11 @@ insert into public.shifts (id, person_id, day, slot, kind, start_time, end_time,
  ('20000000-0000-0000-0000-000000000008','10000000-0000-0000-0000-000000000014','2026-12-14',1,'midi','11:30','15:00',3);
 
 -- Centre-ville publiée pour W, Gare encore en brouillon.
-insert into public.weeks (site_id, monday, status) values (1,'2026-12-14','publiee'), (2,'2026-12-14','brouillon');
+insert into public.weeks (site_id, monday, status, published_at) values (1,'2026-12-14','publiee', now()), (2,'2026-12-14','brouillon', null);
+-- Copie publiée correspondante (ce que voient les employés).
+insert into public.published_shifts (id, person_id, day, slot, kind, start_time, end_time, site_id, pub_site)
+select s.id, s.person_id, s.day, s.slot, s.kind, s.start_time, s.end_time, s.site_id, coalesce(s.site_id, p.home_site)
+from public.shifts s join public.people p on p.id = s.person_id
+where coalesce(s.site_id, p.home_site) = 1 and s.day between '2026-12-14' and '2026-12-20';
 delete from public.audit_log;
 delete from public.notification_events;

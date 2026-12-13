@@ -47,6 +47,33 @@ export async function loadWeek(monday: string): Promise<WeekData> {
 	};
 }
 
+/**
+ * Planning de l'employé connecté : la dernière version PUBLIÉE (validée par le gérant),
+ * même si des changements attendent sa validation.
+ */
+export async function loadMine(monday: string): Promise<{ shifts: Shift[]; weeks: WeekRow[] }> {
+	if (auth.viewing) {
+		const { data, error } = await supabase.rpc('view_as', { p_person: auth.viewing.id, p_monday: monday });
+		if (error) throw error;
+		const d = data as { published: Shift[]; weeks: WeekRow[] };
+		return { shifts: d.published ?? [], weeks: d.weeks };
+	}
+	const me = auth.me?.id;
+	const [s, w] = await Promise.all([
+		supabase
+			.from('published_shifts')
+			.select('id, person_id, day, slot, kind, start_time, end_time, site_id')
+			.eq('person_id', me ?? '')
+			.gte('day', monday)
+			.lte('day', addDays(monday, 6))
+			.order('start_time', { ascending: true, nullsFirst: true }),
+		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at').eq('monday', monday)
+	]);
+	const err = s.error ?? w.error;
+	if (err) throw err;
+	return { shifts: (s.data ?? []) as Shift[], weeks: (w.data ?? []) as WeekRow[] };
+}
+
 /** Enregistre les services d'une journée (seuls ceux que le connecté peut modifier sont remplacés). */
 export async function saveDay(person: string, day: string, shifts: DraftShift[]) {
 	const { error } = await supabase.rpc('save_day', {
@@ -86,6 +113,7 @@ export function watchChanges(onChange: () => void): () => void {
 		.channel('planning')
 		.on('postgres_changes', { event: '*', schema: 'public', table: 'shifts' }, bump)
 		.on('postgres_changes', { event: '*', schema: 'public', table: 'weeks' }, bump)
+		.on('postgres_changes', { event: '*', schema: 'public', table: 'published_shifts' }, bump)
 		.subscribe();
 	// En revenant sur l'application (téléphone sorti de veille, retour de réseau), on recharge
 	// aussi ; et, par sécurité, toutes les 30 secondes tant que l'écran est affiché (le direct
@@ -103,6 +131,10 @@ export function watchChanges(onChange: () => void): () => void {
 		supabase.removeChannel(channel);
 	};
 }
+
+/** Libellé du statut ; une semaine déjà publiée puis modifiée est « à valider ». */
+export const statusLabel = (w: WeekRow | undefined) =>
+	w?.status === 'soumise' && w.published_at ? 'Modifiée, à valider' : STATUS_LABEL[w?.status ?? 'brouillon'];
 
 export const STATUS_LABEL: Record<WeekStatus, string> = {
 	brouillon: 'Brouillon',

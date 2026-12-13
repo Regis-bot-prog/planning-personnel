@@ -1,5 +1,5 @@
 // Composition du message regroupé (sans dépendance, testée dans compose_test.ts).
-export type Ev = { id: number; kind: 'publication' | 'modification' | 'soumission'; person_id: string | null; site_ids: number[]; monday: string };
+export type Ev = { id: number; kind: 'publication' | 'modification' | 'soumission'; person_id: string | null; site_ids: number[]; monday: string; pending?: boolean };
 export type Person = { id: string; full_name: string; email: string | null; phone: string | null; sms_consent_at: string | null; role: string; home_site: number | null };
 
 const frDate = (iso: string) =>
@@ -16,7 +16,10 @@ export function compose(recipient: Person, events: Ev[], people: Map<string, Per
       own = true;
       lines.add(e.kind === 'publication' ? `Votre planning de la ${week} est disponible.` : `Votre planning de la ${week} a été modifié.`);
     } else if (e.kind === 'modification') {
-      lines.add(`Planning de ${people.get(e.person_id ?? '')?.full_name ?? 'un employé'} modifié (${week}).`);
+      const who = people.get(e.person_id ?? '')?.full_name ?? 'un employé';
+      lines.add(e.pending && recipient.role === 'gerant'
+        ? `Planning de ${who} modifié (${week}) : à valider.`
+        : `Planning de ${who} modifié (${week}).`);
     } else if (e.kind === 'soumission') {
       lines.add(`${e.site_ids.map((s) => sites.get(s)).join(', ')} : ${week} soumise pour validation.`);
     }
@@ -25,6 +28,7 @@ export function compose(recipient: Person, events: Ev[], people: Map<string, Per
   const onlyPublication = events.every((e) => e.kind === 'publication');
   const title = onlyPublication ? 'Votre planning est disponible'
     : events.every((e) => e.kind === 'soumission') ? 'Semaine à valider'
+    : recipient.role === 'gerant' && events.some((e) => e.pending) ? 'Modifications à valider'
     : own && recipient.role === 'employe' ? 'Votre planning a changé' : 'Planning modifié';
   const path = recipient.role === 'employe' ? '/semaine' : '/tableau';
   return { title, body: [...lines].join('\n'), url: `${siteUrl}${path}?semaine=${firstWeek}` };

@@ -225,7 +225,9 @@
 				</div>
 				{#if copyTo.length}<p class="note" style="margin:6px 0 0">{filled.length ? 'Les services déjà prévus ces jours-là seront remplacés.' : 'Aucun service : les jours cochés seront vidés.'}</p>{/if}
 			</fieldset>
-			{#if published}<p class="note" style="margin:10px 0 0">Semaine publiée : la personne et le gérant seront prévenus du changement.</p>{/if}
+			{#if published}<p class="note" style="margin:10px 0 0">{me?.role === 'gerant'
+				? 'Semaine publiée : le changement est visible tout de suite et la personne sera prévenue.'
+				: 'Semaine publiée : le gérant doit valider ce changement. La personne ne le verra et ne sera prévenue qu\'après sa validation.'}</p>{/if}
 			{#if error}<p class="err" role="alert">{error}</p>{/if}
 
 			{#if confirmDelete}
