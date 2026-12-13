@@ -39,7 +39,7 @@ export interface Site {
 
 export const ROLE_LABEL: Record<Role, string> = {
 	employe: 'Employé',
-	responsable: 'Responsable',
+	responsable: "Responsable d'équipe",
 	assistant: 'Assistant de direction',
 	gerant: 'Gérant'
 };

@@ -263,7 +263,7 @@
 				<select class="full" id="fr" bind:value={form.role} disabled={isAsst}>
 					<option value="employe">Employé</option>
 					{#if !isAsst}
-						<option value="responsable">Responsable de point de vente</option>
+						<option value="responsable">Responsable d'équipe</option>
 						<option value="assistant">Assistant de direction</option>
 						<option value="gerant">Gérant</option>
 					{/if}
@@ -293,7 +293,7 @@
 				<option value={null}>Aucun</option>
 				{#each formSites.filter((s) => s.id !== form.home_site) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
 			</select>
-			{#if form.role === 'responsable' && form.second_site}<p class="note" style="margin:6px 0 0">Ses droits de responsable restent limités à son point de vente principal.</p>{/if}
+			{#if form.role === 'responsable' && form.second_site}<p class="note" style="margin:6px 0 0">Ses droits de responsable d'équipe restent limités à son point de vente principal.</p>{/if}
 		{/if}
 		{#if form.role === 'responsable'}
 			<label class="f" for="fl">Niveau d'accès</label>
