@@ -8,7 +8,7 @@ const SECRET = 'local-only-secret-not-for-production-0123456789';
 const APP = process.env.APP ?? 'http://localhost:4173';
 const OUT = process.env.OUT ?? '/tmp/e2e-shots';
 const W = '2026-12-14';
-const users = { G: 'a0000000-0000-0000-0000-000000000001', R1: 'a0000000-0000-0000-0000-000000000002', R2: 'a0000000-0000-0000-0000-000000000003', E1: 'a0000000-0000-0000-0000-000000000011', E3: 'a0000000-0000-0000-0000-000000000013' };
+const users = { G: 'a0000000-0000-0000-0000-000000000001', R1: 'a0000000-0000-0000-0000-000000000002', R2: 'a0000000-0000-0000-0000-000000000003', E1: 'a0000000-0000-0000-0000-000000000011', E3: 'a0000000-0000-0000-0000-000000000013', A: 'a0000000-0000-0000-0000-000000000015' };
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function jwt(sub) {
@@ -51,7 +51,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check((await page.locator('.chip').count()) === 1 && (await page.locator('.chip').innerText()).includes('Centre-ville'), 'Onglet Centre-ville : seul son statut et son bouton de publication');
 	await page.screenshot({ path: `${OUT}/1a-gerant-onglet-centre.png`, fullPage: true });
 	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
-	check((await page.locator('tbody tr').count()) === 6, 'Gérant : 6 lignes (2 resp + 4 employés)');
+	check((await page.locator('tbody tr').count()) === 7, 'Gérant : 7 lignes (2 resp + 4 employés + assistant)');
 	check((await cellText(page, 'E1 Centre', 1)).includes('Gare'), 'Gérant : voit le service de E1 à la Gare');
 	await page.screenshot({ path: `${OUT}/1-gerant-tableau.png`, fullPage: true });
 	await page.getByRole('tab', { name: 'Gare' }).click();
@@ -208,6 +208,66 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check(jeu.includes('18:30–23:00'), 'Copie de semaine : soir du jeudi de E2 repris la semaine suivante');
 	await page.screenshot({ path: `${OUT}/10-copie-semaine-faite.png`, fullPage: true });
 	await page.context().close();
+}
+
+// --- Assistant de direction
+{
+	const page = await as('A');
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByRole('tab', { name: 'Université' }).waitFor();
+	check((await page.getByRole('tab').allInnerTexts()).join('|') === 'Centre-ville|Université', 'Assistant : onglets de ses deux établissements seulement');
+	await page.getByRole('tab', { name: 'Université' }).click();
+	await page.getByText('E4 Univ').waitFor();
+	check(await page.locator('.chip').getByRole('button', { name: 'Soumettre au gérant' }).isVisible(), 'Assistant : soumet au gérant');
+	check(await page.getByRole('button', { name: 'Valider et publier' }).count() === 0, 'Assistant : ne publie pas');
+	await page.getByRole('button', { name: 'E4 Univ, Mer' }).click();
+	await page.locator('#ty0').selectOption('continu');
+	check((await page.locator('#pl0 option').allInnerTexts()).join('|') === 'Centre-ville|Université', 'Assistant : établissements proposés = les siens');
+	check(await page.locator('#pl0').inputValue() === '3', "Assistant : établissement de l'onglet proposé");
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.waitForTimeout(800);
+	check((await cellText(page, 'E4 Univ', 2)).includes('09:00'), 'Assistant : service enregistré à Université');
+	await page.screenshot({ path: `${OUT}/13-assistant-planning.png`, fullPage: true });
+	// Équipe et droits
+	await page.goto(`${APP}/equipe`);
+	await page.getByText('E4 Univ').waitFor();
+	check(await page.getByText('E3 Gare').count() === 0, 'Assistant : ne voit pas les employés de la Gare');
+	check(await page.locator('tr', { hasText: 'Resp Centre' }).getByRole('button').count() === 0, 'Assistant : aucune action sur un responsable');
+	check(await page.getByText('Points de vente').count() === 0, 'Assistant : ne renomme pas les établissements');
+	await page.getByRole('button', { name: 'Ajouter une personne' }).click();
+	check(await page.locator('#fr').isDisabled(), 'Assistant : rôle verrouillé sur Employé');
+	check((await page.locator('#fs option').allInnerTexts()).join('|') === 'Centre-ville|Université', 'Assistant : rattachement limité à ses établissements');
+	await page.locator('#fn').fill('Nouvel Univ');
+	await page.locator('#fe').fill('nu@example.com');
+	await page.locator('#fs').selectOption({ label: 'Université' });
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.getByText('Nouvel Univ').first().waitFor();
+	check(await page.locator('tr', { hasText: 'Nouvel Univ' }).getByRole('button', { name: 'Inviter' }).isVisible(), 'Assistant : ajoute un employé et peut l\'inviter');
+	await page.screenshot({ path: `${OUT}/14-assistant-equipe.png`, fullPage: true });
+	// Journal de bord
+	await page.goto(`${APP}/journal`);
+	const box = page.getByRole('textbox').first();
+	await box.waitFor();
+	await box.fill('Visite Université 9h, inventaire boissons.\nRéunion fournisseur 14h.');
+	await page.getByRole('button', { name: 'Enregistrer' }).first().click();
+	await page.getByText('Enregistré').waitFor();
+	check(true, 'Journal : note du jour enregistrée');
+	await page.screenshot({ path: `${OUT}/15-journal-assistant.png`, fullPage: true });
+	await page.context().close();
+	const g = await as('G');
+	await g.goto(`${APP}/journal`);
+	await g.getByText('Réunion fournisseur 14h.').waitFor({ timeout: 10000 });
+	check(await g.getByRole('textbox').count() === 0, 'Journal : le gérant lit la note, sans pouvoir la modifier');
+	await g.screenshot({ path: `${OUT}/16-journal-gerant.png`, fullPage: true });
+	await g.goto(`${APP}/equipe`);
+	await g.getByText('Assistant Dir').waitFor();
+	check((await g.locator('tr', { hasText: 'Assistant Dir' }).innerText()).includes('Gère : Centre-ville, Université'), 'Équipe : le gérant voit les établissements de l\'assistant');
+	await g.context().close();
+	const r = await as('R1');
+	await r.goto(`${APP}/journal`);
+	await r.waitForURL('**/tableau**');
+	check(true, 'Journal : un responsable est renvoyé au planning');
+	await r.context().close();
 }
 
 // --- Gérant sur téléphone : PDF au lieu de l'impression

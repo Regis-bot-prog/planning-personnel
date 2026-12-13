@@ -1,4 +1,4 @@
-export type Role = 'employe' | 'responsable' | 'gerant';
+export type Role = 'employe' | 'responsable' | 'assistant' | 'gerant';
 export type Level = 'lecture' | 'modification';
 
 export interface Me {
@@ -10,6 +10,8 @@ export interface Me {
 	manager_level: Level | null;
 	email: string | null;
 	phone: string | null;
+	/** Établissements attribués (assistant de direction). */
+	managed_sites: number[];
 }
 
 export interface Person {
@@ -22,6 +24,7 @@ export interface Person {
 	role: Role;
 	home_site: number | null;
 	second_site: number | null;
+	managed_sites: number[];
 	weekly_base: number;
 	manager_level: Level | null;
 	active: boolean;
@@ -35,5 +38,6 @@ export interface Site {
 export const ROLE_LABEL: Record<Role, string> = {
 	employe: 'Employé',
 	responsable: 'Responsable',
+	assistant: 'Assistant de direction',
 	gerant: 'Gérant'
 };

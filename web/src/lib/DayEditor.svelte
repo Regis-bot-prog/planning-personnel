@@ -3,7 +3,7 @@
 	import { auth } from './auth.svelte.js';
 	import { saveDay } from './planning.js';
 	import { frenchError } from './supabase.js';
-	import { TYPES, attachedTo, canEditShift, canPlace, hhmm, validateDay, type DraftShift, type Kind, type PersonRow, type Shift } from './rules.js';
+	import { TYPES, attachedTo, canEditShift, mySites, canPlace, hhmm, validateDay, type DraftShift, type Kind, type PersonRow, type Shift } from './rules.js';
 	import { DAYS, dayNum, longDay, mondayOf, weekDays } from './week.js';
 
 	// Fenêtre d'édition d'une journée : 2 services maximum (coupure), congé seul.
@@ -33,6 +33,9 @@
 	let dlg = $state<HTMLDialogElement>();
 	const me = $derived(auth.me);
 	const isResp = $derived(me?.role === 'responsable');
+	const isAsst = $derived(me?.role === 'assistant');
+	// Établissements proposés : tous pour le gérant, les siens pour un assistant.
+	const siteChoices = $derived(isAsst ? auth.sites.filter((s) => mySites(me).includes(s.id)) : auth.sites);
 	// Calculés une fois à l'ouverture.
 	const init = untrack(() => ({ shifts, person }));
 	const readonly = init.shifts.filter((s) => !canEditShift(auth.me, init.person, s));
@@ -42,7 +45,11 @@
 
 	type Block = { kind: Kind | ''; start: string; end: string; site: number | null };
 	const defaultSite = () =>
-		auth.me?.role === 'responsable' ? auth.me.home_site : (untrack(() => site) ?? person.home_site ?? auth.sites[0]?.id ?? 1);
+		auth.me?.role === 'responsable'
+			? auth.me.home_site
+			: auth.me?.role === 'assistant'
+				? (untrack(() => site) ?? mySites(auth.me)[0])
+				: (untrack(() => site) ?? person.home_site ?? auth.sites[0]?.id ?? 1);
 	let blocks = $state<Block[]>(
 		Array.from({ length: slots }, (_, i) => {
 			const s = editable[i];
@@ -92,7 +99,7 @@
 
 	// Un responsable ne peut poser un congé qu'à ses propres employés.
 	const kindOptions = $derived(
-		(Object.keys(TYPES) as Kind[]).filter((k) => k !== 'conge' || !isResp || attachedTo(person, me?.home_site))
+		(Object.keys(TYPES) as Kind[]).filter((k) => k !== 'conge' || !(isResp || isAsst) || mySites(me).some((x) => attachedTo(person, x)))
 	);
 
 	async function save(list: DraftShift[], copy = false) {
@@ -164,7 +171,7 @@
 						</div>
 						<label class="f" for="pl{i}">Point de vente</label>
 						<select class="full" id="pl{i}" bind:value={b.site} disabled={isResp}>
-							{#each auth.sites as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+							{#each siteChoices as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
 						</select>
 					{/if}
 				</div>

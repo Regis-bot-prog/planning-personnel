@@ -18,6 +18,8 @@ PSQL=(psql -X -q -h /tmp -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -f "$ROOT/supabase/tests/00_local_supabase_stub.sql"
 for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f"; done
 "${PSQL[@]}" -f "$ROOT/supabase/tests/02_seed.sql"
+# Assistant de direction (Centre-ville + Université) pour le parcours e2e.
+"${PSQL[@]}" -c "insert into public.people (id, auth_user_id, full_name, role, home_site, managed_sites, weekly_base) values ('10000000-0000-0000-0000-000000000015','a0000000-0000-0000-0000-000000000015','Assistant Dir','assistant',1,'{1,3}',35)"
 cat > "$STATE/pgrst.conf" <<CONF
 db-uri = "postgres://authenticator@/postgres?host=/tmp&port=$PORT"
 db-schemas = "public"

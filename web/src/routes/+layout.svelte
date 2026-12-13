@@ -14,7 +14,8 @@
 	push.start();
 
 	const PUBLIC = ['/connexion'];
-	const GERANT_ONLY = ['/equipe'];
+	// Écrans réservés : rôle(s) autorisé(s).
+	const RESERVED: Record<string, string[]> = { '/equipe': ['gerant', 'assistant'], '/journal': ['gerant', 'assistant'] };
 
 	// Redirige vers la connexion si besoin, et protège les écrans du gérant.
 	// (L'interface ne fait que suivre : les droits réels sont appliqués par la base.)
@@ -23,7 +24,7 @@
 		const path = page.url.pathname;
 		if (!auth.session && !PUBLIC.includes(path)) goto('/connexion', { replace: true });
 		else if (auth.session && path === '/connexion' && auth.me) goto('/', { replace: true });
-		else if (auth.me && auth.me.role !== 'gerant' && GERANT_ONLY.includes(path)) goto('/', { replace: true });
+		else if (auth.me && RESERVED[path] && !RESERVED[path].includes(auth.me.role)) goto('/', { replace: true });
 	});
 
 	const links = $derived(
@@ -33,7 +34,9 @@
 				? [{ href: '/semaine', label: 'Mon planning' }]
 				: [
 						{ href: '/tableau', label: 'Planning' },
-						...(auth.me.role === 'gerant' ? [{ href: '/equipe', label: 'Équipe et droits' }] : [])
+						...(auth.me.role === 'gerant' || auth.me.role === 'assistant'
+							? [{ href: '/equipe', label: 'Équipe et droits' }, { href: '/journal', label: 'Journal de bord' }]
+							: [])
 					]
 	);
 </script>

@@ -40,6 +40,11 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface)
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .hide{display:none!important}
 .onlyprint{display:none}
+/* Journal de bord */
+.journal.today{border-color:var(--accent)}
+.journal .jh{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.journal textarea{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+.journal .jb{white-space:pre-wrap;margin:0}
 /* Planning */
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px;border-bottom:1px solid var(--line)}
 .tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:10px 14px;font-weight:600;color:var(--mute)}

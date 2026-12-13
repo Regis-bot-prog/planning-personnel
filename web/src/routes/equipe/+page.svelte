@@ -3,8 +3,19 @@
 	import { normalizePhone } from '#lib/phone.js';
 	import { listPeople, renameSite, savePerson, teamAction, type PersonInput } from '#lib/team.js';
 	import { ROLE_LABEL, type Person, type Role, type Level } from '#lib/types.js';
+	import { mySites } from '#lib/rules.js';
 
 	// Écran du gérant : employés, responsables, droits et points de vente.
+	// L'assistant de direction y gère les employés de ses établissements.
+	const isAsst = $derived(auth.me?.role === 'assistant');
+	const mine = $derived(mySites(auth.me));
+	const isGerantMe = $derived(auth.me?.role === 'gerant');
+	const canManage = (p: Person) =>
+		p.id !== auth.me?.id &&
+		(isGerantMe ||
+			(isAsst && p.role === 'employe' && p.home_site != null && mine.includes(p.home_site) && (p.second_site == null || mine.includes(p.second_site))));
+	const canEdit = (p: Person) => isGerantMe || canManage(p);
+	const formSites = $derived(isAsst ? auth.sites.filter((s) => mine.includes(s.id)) : auth.sites);
 	let people = $state<Person[]>([]);
 	let loading = $state(true);
 	let error = $state('');
@@ -24,11 +35,10 @@
 	}
 	load();
 
-	// Gérants à part, en haut de la liste ; ensuite responsables et employés.
-	const isG = (p: Person) => p.role === 'gerant';
-	const visible = $derived(
-		people.filter((p) => showInactive || p.active).sort((a, b) => Number(isG(b)) - Number(isG(a)))
-	);
+	// Gérants à part, en haut de la liste, puis la direction, puis l'équipe.
+	const group = (p: Person) => (p.role === 'gerant' ? 0 : p.role === 'assistant' ? 1 : 2);
+	const GROUP_LABEL = ['Gérance', 'Direction', 'Équipe'];
+	const visible = $derived(people.filter((p) => showInactive || p.active).sort((a, b) => group(a) - group(b)));
 
 	// --- Fiche (création / modification)
 	let dlg = $state<HTMLDialogElement>();
@@ -41,6 +51,7 @@
 		role: 'employe' as Role,
 		home_site: 1 as number | null,
 		second_site: null as number | null,
+		managed_sites: [] as number[],
 		weekly_base: 35,
 		manager_level: 'lecture' as Level
 	});
@@ -56,8 +67,9 @@
 			phone: p?.phone ?? '',
 			sms_consent: Boolean(p?.sms_consent_at),
 			role: p?.role ?? 'employe',
-			home_site: p?.home_site ?? auth.sites[0]?.id ?? 1,
+			home_site: p?.home_site ?? formSites[0]?.id ?? 1,
 			second_site: p?.second_site ?? null,
+			managed_sites: [...(p?.managed_sites ?? [])],
 			weekly_base: Number(p?.weekly_base ?? 35),
 			manager_level: p?.manager_level ?? 'lecture'
 		};
@@ -70,6 +82,7 @@
 		const phone = form.phone.trim() ? normalizePhone(form.phone) : null;
 		if (form.phone.trim() && !phone) return (formError = 'Numéro de téléphone invalide.');
 		if (!form.email.trim() && !phone) return (formError = 'Renseignez un e-mail ou un téléphone pour pouvoir inviter la personne.');
+		if (form.role === 'assistant' && !form.managed_sites.length) return (formError = "Cochez au moins un établissement pour l'assistant.");
 		const existing = people.find((p) => p.id === editId);
 		const input: PersonInput = {
 			full_name: form.full_name.trim(),
@@ -79,6 +92,7 @@
 			role: form.role,
 			home_site: form.role === 'gerant' ? form.home_site || null : form.home_site,
 			second_site: form.role === 'gerant' || form.second_site === form.home_site ? null : form.second_site,
+			managed_sites: form.role === 'assistant' ? form.managed_sites : [],
 			weekly_base: Math.max(0, Math.min(60, Number(form.weekly_base) || 0)),
 			manager_level: form.role === 'responsable' ? form.manager_level : null
 		};
@@ -162,8 +176,8 @@
 				</thead>
 				<tbody>
 					{#each visible as p, i (p.id)}
-						{#if i === 0 || isG(visible[i - 1]) !== isG(p)}
-							<tr class="grp"><th colspan="6">{isG(p) ? 'Gérance' : 'Équipe'}</th></tr>
+						{#if i === 0 || group(visible[i - 1]) !== group(p)}
+							<tr class="grp"><th colspan="6">{GROUP_LABEL[group(p)]}</th></tr>
 						{/if}
 						<tr>
 							<td><b>{p.full_name}</b><br /><small class="note">{p.email ?? p.phone ?? 'sans coordonnées'}</small></td>
@@ -173,8 +187,11 @@
 									<br /><span class="tag on">{p.manager_level === 'modification' ? 'Modification' : 'Lecture seule'}</span>
 								{/if}
 							</td>
-							<td>{p.role === 'gerant' ? 'Tous' : auth.siteName(p.home_site)}{#if p.second_site}<br />+ {auth.siteName(p.second_site)}{/if}</td>
-							<td>{p.role === 'gerant' ? '' : `${p.weekly_base} h`}</td>
+							<td>
+								{p.role === 'gerant' ? 'Tous' : auth.siteName(p.home_site)}{#if p.second_site}<br />+ {auth.siteName(p.second_site)}{/if}
+								{#if p.role === 'assistant'}<br /><small class="note">Gère : {p.managed_sites.map((x) => auth.siteName(x)).join(', ')}</small>{/if}
+							</td>
+							<td style="white-space:nowrap">{p.role === 'gerant' ? '' : `${p.weekly_base} h`}</td>
 							<td>
 								{#if !p.active}<span class="tag off">Retiré</span>
 								{:else if p.auth_user_id}<span class="tag">Invité</span>
@@ -182,14 +199,14 @@
 							</td>
 							<td style="white-space:nowrap">
 								{#if p.active}
-									<button onclick={() => openForm(p)}>Modifier</button>
-									{#if p.id !== auth.me?.id}
+									{#if canEdit(p)}<button onclick={() => openForm(p)}>Modifier</button>{/if}
+									{#if canManage(p)}
 										<button disabled={acting === p.id} onclick={() => act('inviter', p)}>
 											{p.auth_user_id ? 'Renvoyer le lien' : 'Inviter'}
 										</button>
 										<button class="d" disabled={acting === p.id} onclick={() => askRemove(p)}>Retirer</button>
 									{/if}
-								{:else}
+								{:else if canManage(p)}
 									<button disabled={acting === p.id} onclick={() => act('reactiver', p)}>Réactiver</button>
 								{/if}
 							</td>
@@ -201,6 +218,7 @@
 	{/if}
 </div>
 
+{#if isGerantMe}
 <div class="card">
 	<h3 style="margin-top:0">Points de vente</h3>
 	{#each auth.sites as s (s.id)}
@@ -209,6 +227,7 @@
 		</div>
 	{/each}
 </div>
+{/if}
 
 <dialog bind:this={dlg}>
 	<form onsubmit={submitForm}>
@@ -227,25 +246,38 @@
 		<div class="row">
 			<div>
 				<label class="f" for="fr">Rôle</label>
-				<select class="full" id="fr" bind:value={form.role}>
+				<select class="full" id="fr" bind:value={form.role} disabled={isAsst}>
 					<option value="employe">Employé</option>
-					<option value="responsable">Responsable de point de vente</option>
-					<option value="gerant">Gérant</option>
+					{#if !isAsst}
+						<option value="responsable">Responsable de point de vente</option>
+						<option value="assistant">Assistant de direction</option>
+						<option value="gerant">Gérant</option>
+					{/if}
 				</select>
 			</div>
 			<div>
 				<label class="f" for="fs">Point de vente de rattachement</label>
 				<select class="full" id="fs" bind:value={form.home_site}>
 					{#if form.role === 'gerant'}<option value={null}>Aucun</option>{/if}
-					{#each auth.sites as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+					{#each formSites as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
 				</select>
 			</div>
 		</div>
+		{#if form.role === 'assistant'}
+			<fieldset class="copy">
+				<legend>Établissements dont il s'occupe (planning et équipe)</legend>
+				<div class="days">
+					{#each auth.sites as s (s.id)}
+						<label><input type="checkbox" value={s.id} bind:group={form.managed_sites} /> {s.name}</label>
+					{/each}
+				</div>
+			</fieldset>
+		{/if}
 		{#if form.role !== 'gerant'}
 			<label class="f" for="fs2">Second point de vente (si la personne travaille toujours sur deux points)</label>
 			<select class="full" id="fs2" bind:value={form.second_site}>
 				<option value={null}>Aucun</option>
-				{#each auth.sites.filter((s) => s.id !== form.home_site) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+				{#each formSites.filter((s) => s.id !== form.home_site) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
 			</select>
 			{#if form.role === 'responsable' && form.second_site}<p class="note" style="margin:6px 0 0">Ses droits de responsable restent limités à son point de vente principal.</p>{/if}
 		{/if}

@@ -1,4 +1,5 @@
-// Fonction serveur « équipe » : actions sur les comptes réservées au gérant.
+// Fonction serveur « équipe » : actions sur les comptes, pour le gérant (tout le monde)
+// et l'assistant de direction (employés de ses établissements).
 //   POST { action: "inviter", person_id }    crée le compte de connexion si besoin et envoie le lien / code
 //   POST { action: "retirer", person_id }    coupe l'accès tout de suite (fiche désactivée, compte bloqué)
 //   POST { action: "reactiver", person_id }  rend l'accès
@@ -32,12 +33,16 @@ Deno.serve(async (req) => {
   if (!jwt) return reply(401, { erreur: 'Connexion requise' });
   const caller = createClient(URL, ANON, { global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false } });
   const { data: me, error: meErr } = await caller.rpc('me').maybeSingle();
-  if (meErr || !me || (me as { role: string }).role !== 'gerant') return reply(403, { erreur: 'Réservé au gérant' });
+  const role = (me as { role: string } | null)?.role;
+  if (meErr || !me || (role !== 'gerant' && role !== 'assistant')) return reply(403, { erreur: 'Réservé au gérant' });
 
   let body: { action?: string; person_id?: string };
   try { body = await req.json(); } catch { return reply(400, { erreur: 'Requête invalide' }); }
   const { action, person_id } = body;
   if (!person_id || !/^[0-9a-f-]{36}$/i.test(person_id)) return reply(400, { erreur: 'Personne inconnue' });
+
+  const { data: allowed } = await caller.rpc('can_manage_person', { p_person: person_id });
+  if (allowed !== true) return reply(403, { erreur: 'Vous ne gérez pas cette personne' });
 
   const admin = createClient(URL, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: person, error: pErr } = await admin.from('people')
@@ -81,7 +86,7 @@ Deno.serve(async (req) => {
     // Côté base : la fonction remove_person supprime aussi les services à venir.
     const { error } = retirer
       ? await caller.rpc('remove_person', { p_person: person.id })
-      : await caller.from('people').update({ active: true }).eq('id', person.id);
+      : await caller.rpc('reactivate_person', { p_person: person.id });
     if (error) return reply(400, { erreur: error.message });
     if (person.auth_user_id) {
       // Bloque le compte et ferme ses sessions : plus aucun jeton ne peut être renouvelé.

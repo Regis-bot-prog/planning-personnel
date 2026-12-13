@@ -18,7 +18,7 @@ export interface Shift {
 export interface PersonRow {
 	id: string;
 	full_name: string;
-	role: 'employe' | 'responsable' | 'gerant';
+	role: 'employe' | 'responsable' | 'assistant' | 'gerant';
 	home_site: number | null;
 	/** Second point de vente de rattachement permanent (facultatif). */
 	second_site?: number | null;
@@ -47,14 +47,22 @@ export const TYPES: Record<Kind, { label: string; start: string; end: string }> 
 export const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '');
 
 export const canWrite = (me: Me | null) =>
-	!!me && (me.role === 'gerant' || (me.role === 'responsable' && me.manager_level === 'modification'));
+	!!me &&
+	(me.role === 'gerant' || me.role === 'assistant' || (me.role === 'responsable' && me.manager_level === 'modification'));
+
+/** Établissements gérés : le sien pour un responsable, ceux attribués pour un assistant. */
+export const mySites = (me: Me | null): number[] =>
+	!me ? [] : me.role === 'responsable' ? (me.home_site != null ? [me.home_site] : []) : me.role === 'assistant' ? (me.managed_sites ?? []) : [];
+const attachedAny = (p: PersonRow, sites: number[]) => sites.some((s) => attachedTo(p, s));
+/** Responsable ou assistant : voit et gère un ou plusieurs établissements. */
+export const isSiteManager = (me: Me | null) => me?.role === 'responsable' || me?.role === 'assistant';
 
 /** Le connecté peut-il modifier ou supprimer ce service existant ? */
 export function canEditShift(me: Me | null, person: PersonRow, s: Shift): boolean {
 	if (!me) return false;
 	if (me.role === 'gerant') return true;
 	if (!canWrite(me)) return false;
-	return s.site_id === me.home_site || (s.kind === 'conge' && attachedTo(person, me.home_site));
+	return (s.site_id != null && mySites(me).includes(s.site_id)) || (s.kind === 'conge' && attachedAny(person, mySites(me)));
 }
 
 /**
@@ -64,7 +72,7 @@ export function canEditShift(me: Me | null, person: PersonRow, s: Shift): boolea
  */
 export function canPlace(me: Me | null, person: PersonRow, dayShifts: Shift[]): boolean {
 	if (!canWrite(me)) return false;
-	if (me!.role === 'gerant' || attachedTo(person, me!.home_site)) return true;
+	if (me!.role === 'gerant' || attachedAny(person, mySites(me))) return true;
 	return !dayShifts.some((s) => s.kind === 'conge' || attachedTo(person, s.site_id));
 }
 
@@ -104,8 +112,8 @@ export function gridPeople(me: Me | null, people: PersonRow[], shifts: Shift[], 
 	if (!me) return [];
 	const active = people.filter((p) => p.active);
 	const worksAt = (p: PersonRow, site: number) => shifts.some((s) => s.person_id === p.id && s.site_id === site);
-	if (me.role === 'responsable') {
-		const site = me.home_site!;
+	if (isSiteManager(me)) {
+		const site = filter ?? mySites(me)[0];
 		return active.filter((p) => (attachedTo(p, site) && p.role !== 'gerant') || worksAt(p, site));
 	}
 	const staff = active.filter((p) => p.role !== 'gerant' || shifts.some((s) => s.person_id === p.id));

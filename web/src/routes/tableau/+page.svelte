@@ -4,7 +4,7 @@
 	import { STATUS_LABEL, copyPreviousWeek, loadWeek, publishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
-	import { canEditShift, canPlace, canWrite, gridPeople, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
+	import { canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
 	import { frenchError } from '#lib/supabase.js';
 	import WeekNav from '#lib/WeekNav.svelte';
 	import NotifyBanner from '#lib/NotifyBanner.svelte';
@@ -34,13 +34,22 @@
 	const me = $derived(auth.me);
 	const isGerant = $derived(me?.role === 'gerant');
 	const isResp = $derived(me?.role === 'responsable');
+	const isAsst = $derived(me?.role === 'assistant');
+	// Responsable ou assistant : vue « établissement », sans publication.
+	const isMgr = $derived(isResp || isAsst);
+	// Onglets : gérant = tous les établissements + toute l'équipe ; assistant = les siens.
+	const tabSites = $derived(isGerant ? auth.sites : isAsst ? auth.sites.filter((s) => mySites(me).includes(s.id)) : []);
 	// Filtre par point de vente : libre pour le gérant, verrouillé pour un responsable.
 	// Gérant : un onglet par établissement (le dernier choisi est retenu), ou toute l'équipe.
 	const TAB_KEY = 'planning-onglet';
 	const savedTab = (() => {
 		try { const v = localStorage.getItem(TAB_KEY); return v === 'tous' ? null : v ? Number(v) : undefined; } catch { return undefined; }
 	})();
-	let gerantFilter = $state<number | null>(savedTab === undefined ? (auth.sites[0]?.id ?? null) : savedTab);
+	let gerantFilter = $state<number | null>(
+		auth.me?.role === 'assistant'
+			? savedTab != null && mySites(auth.me).includes(savedTab) ? savedTab : (mySites(auth.me)[0] ?? null)
+			: savedTab === undefined ? (auth.sites[0]?.id ?? null) : savedTab
+	);
 	function pickTab(v: number | null) {
 		gerantFilter = v;
 		try { localStorage.setItem(TAB_KEY, v == null ? 'tous' : String(v)); } catch { /* navigation privée */ }
@@ -126,13 +135,13 @@
 					sub: p.role === 'gerant' ? 'Gérant' : `${sitesOf(p)} · base ${formatHours(p.weekly_base)}`,
 					cells: days.map((d) => {
 						const list = of(p, d);
-						const shown = isGerant && filter != null ? list.filter((s) => s.site_id === filter) : list;
+						const shown = (isGerant || isAsst) && filter != null ? list.filter((s) => s.site_id === filter) : list;
 						return {
 							text: shown.map((s) => cellText(s) + (s.site_id ? `\n${auth.siteName(s.site_id)}` : '')).join('\n'),
 							kind: shown[0]?.kind ?? null
 						};
 					}),
-					total: formatHours(t.shown) + (p.role !== 'gerant' && (filter == null || isResp) && t.overtime > 0 ? `\n+${formatHours(t.overtime)} sup.` : '')
+					total: formatHours(t.shown) + (p.role !== 'gerant' && (filter == null || isMgr) && t.overtime > 0 ? `\n+${formatHours(t.overtime)} sup.` : '')
 				};
 			});
 			const where = filter != null ? auth.siteName(filter) : 'Tous les points de vente';
@@ -161,6 +170,8 @@
 <p class="note noprint">
 	{#if isGerant}
 		Touchez une case pour créer, modifier ou supprimer les services (2 par jour maximum, avec coupure).
+	{:else if isAsst}
+		{auth.siteName(filter)} : les employés de l'établissement et ceux qui viennent y travailler cette semaine. Vous modifiez les services de vos établissements, puis vous les soumettez au gérant.
 	{:else if isResp && me?.manager_level === 'modification'}
 		{auth.siteName(me?.home_site)} : vos employés (y compris ceux partagés avec un autre point de vente) et ceux qui viennent travailler chez vous cette semaine. Vous modifiez uniquement les services de votre point de vente ; les autres apparaissent en clair.
 	{:else if isResp}
@@ -168,13 +179,13 @@
 	{/if}
 </p>
 
-{#if isGerant}<p class="onlyprint"><b>{filter != null ? auth.siteName(filter) : "Toute l'équipe"}</b></p>{/if}
-{#if isGerant}
+{#if isGerant || isAsst}<p class="onlyprint"><b>{filter != null ? auth.siteName(filter) : "Toute l'équipe"}</b></p>{/if}
+{#if tabSites.length > 1 || isGerant}
 	<div class="tabs noprint" role="tablist" aria-label="Établissement">
-		{#each auth.sites as s (s.id)}
+		{#each tabSites as s (s.id)}
 			<button role="tab" aria-selected={gerantFilter === s.id} onclick={() => pickTab(s.id)}>{s.name}</button>
 		{/each}
-		<button role="tab" aria-selected={gerantFilter == null} onclick={() => pickTab(null)}>Toute l'équipe</button>
+		{#if isGerant}<button role="tab" aria-selected={gerantFilter == null} onclick={() => pickTab(null)}>Toute l'équipe</button>{/if}
 	</div>
 {/if}
 
@@ -185,12 +196,12 @@
 			<span>{s.name} :</span> <b class="st-{st}">{STATUS_LABEL[st]}</b>
 			{#if isGerant && st !== 'publiee'}
 				<button class="p" onclick={() => ask('publish', s.id)}>Valider et publier</button>
-			{:else if isResp && canWrite(me) && st !== 'publiee'}
+			{:else if isMgr && canWrite(me) && st !== 'publiee'}
 				<button class="p" onclick={() => ask('submit', s.id)}>{st === 'soumise' ? 'Soumettre à nouveau' : 'Soumettre au gérant'}</button>
 			{/if}
 		</div>
 	{/each}
-	{#if isGerant}
+	{#if isGerant || isAsst}
 		<button style="margin-left:auto" disabled={pdfBusy} onclick={printOrPdf}>{pdfBusy ? 'Préparation du PDF…' : 'Imprimer / PDF'}</button>
 	{/if}
 	{#if canWrite(me)}
@@ -221,7 +232,7 @@
 						</td>
 						{#each weekDays(monday) as d (d)}
 							{@const list = of(p, d)}
-							{@const shown = isGerant && filter != null ? list.filter((s) => s.site_id === filter) : list}
+							{@const shown = (isGerant || isAsst) && filter != null ? list.filter((s) => s.site_id === filter) : list}
 							<td class="c">
 								<button
 									class="cell"
@@ -231,7 +242,7 @@
 									onclick={() => (editing = { person: p, day: d })}
 								>
 									{#each shown as s (s.id)}
-										<span class="sv t-{s.kind}" class:other={isResp && s.site_id !== filter && s.kind !== 'conge'}>
+										<span class="sv t-{s.kind}" class:other={isMgr && s.site_id !== filter && s.kind !== 'conge'}>
 											{cellText(s)}{#if s.site_id}<br />{auth.siteName(s.site_id)}{/if}
 										</span>
 									{:else}
@@ -243,7 +254,7 @@
 						<td>
 							{formatHours(t.shown)}
 							{#if filter != null && t.all !== t.shown}<br /><small class="note">{formatHours(t.all)} au total</small>{/if}
-							{#if p.role !== 'gerant' && (filter == null || isResp) && t.overtime > 0}<br /><b class="ot">+{formatHours(t.overtime)} sup.</b>{/if}
+							{#if p.role !== 'gerant' && (filter == null || isMgr) && t.overtime > 0}<br /><b class="ot">+{formatHours(t.overtime)} sup.</b>{/if}
 						</td>
 					</tr>
 				{:else}
@@ -264,7 +275,7 @@
 		shifts={of(e.person, e.day)}
 		published={dayPublished(e.person, of(e.person, e.day))}
 		shiftsOn={(d) => of(e.person, d)}
-		site={isGerant ? filter : null}
+		site={isGerant || isAsst ? filter : null}
 		onclose={() => (editing = null)}
 		onsaved={() => {
 			info = '';

@@ -26,13 +26,14 @@ export async function listPeople(): Promise<Person[]> {
 
 export type PersonInput = Pick<
 	Person,
-	'full_name' | 'email' | 'phone' | 'sms_consent_at' | 'role' | 'home_site' | 'second_site' | 'weekly_base' | 'manager_level'
+	'full_name' | 'email' | 'phone' | 'sms_consent_at' | 'role' | 'home_site' | 'second_site' | 'managed_sites' | 'weekly_base' | 'manager_level'
 >;
 
 export async function savePerson(id: string | null, input: PersonInput) {
 	const row = {
 		...input,
-		manager_level: input.role === 'responsable' ? (input.manager_level ?? 'lecture') : null
+		manager_level: input.role === 'responsable' ? (input.manager_level ?? 'lecture') : null,
+		managed_sites: input.role === 'assistant' ? input.managed_sites : []
 	};
 	const q = id
 		? supabase.from('people').update(row).eq('id', id).select('id')
