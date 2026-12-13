@@ -135,9 +135,8 @@
 	// (l'impression y est souvent bloquée, surtout dans l'application installée sur iPhone).
 	let pdfBusy = $state(false);
 	async function printOrPdf() {
-		if (!matchMedia('(pointer: coarse)').matches) return window.print();
 		pdfBusy = true;
-		error = '';
+		error = info = '';
 		try {
 			const days = weekDays(monday);
 			const pdfRows = rows.map((p) => {
@@ -163,7 +162,8 @@
 				['Employé', ...days.map((d, i) => `${DAYS[i]} ${dayNum(d)}`), 'Total'],
 				pdfRows
 			);
-			await shareOrDownload(blob, `planning-${monday}${filter != null ? '-' + auth.siteName(filter).normalize('NFD').toLowerCase().replace(/[^a-z]+/g, '-') : ''}.pdf`);
+			const saved = await shareOrDownload(blob, `planning-${monday}${filter != null ? '-' + auth.siteName(filter).normalize('NFD').toLowerCase().replace(/[^a-z]+/g, '-') : ''}.pdf`);
+			if (saved) info = 'PDF téléchargé : ouvrez-le (dossier Téléchargements) pour l\'imprimer.';
 		} catch (e) {
 			error = 'Le PDF n\'a pas pu être créé : ' + (e as Error).message;
 		} finally {

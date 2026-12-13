@@ -44,15 +44,20 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 	return doc.output('blob');
 }
 
-/** Ouvre la feuille de partage (Enregistrer, Imprimer, Mail…) ou télécharge le fichier. */
-export async function shareOrDownload(blob: Blob, filename: string) {
+/**
+ * Téléphone : ouvre la feuille de partage (Enregistrer, Imprimer, Mail…).
+ * Ordinateur : télécharge le fichier, à ouvrir (Aperçu) pour l'imprimer.
+ * Renvoie true si le fichier a été téléchargé.
+ */
+export async function shareOrDownload(blob: Blob, filename: string): Promise<boolean> {
 	const file = new File([blob], filename, { type: 'application/pdf' });
-	if (navigator.canShare?.({ files: [file] })) {
+	const phone = matchMedia('(pointer: coarse)').matches;
+	if (phone && navigator.canShare?.({ files: [file] })) {
 		try {
 			await navigator.share({ files: [file], title: filename });
-			return;
+			return false;
 		} catch (e) {
-			if ((e as Error).name === 'AbortError') return;
+			if ((e as Error).name === 'AbortError') return false;
 		}
 	}
 	const url = URL.createObjectURL(blob);
@@ -63,6 +68,7 @@ export async function shareOrDownload(blob: Blob, filename: string) {
 	a.click();
 	a.remove();
 	setTimeout(() => URL.revokeObjectURL(url), 60_000);
+	return true;
 }
 
 /** PDF d'un tableau simple (première colonne en gras, dernière ligne = total). */

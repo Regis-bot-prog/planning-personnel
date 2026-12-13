@@ -21,6 +21,7 @@
 	let data = $state<{ shifts: Shift[]; people: PersonRow[] } | null>(null);
 	let error = $state('');
 	let pdfBusy = $state(false);
+	let info = $state('');
 
 	async function load(m = month) {
 		try {
@@ -49,8 +50,8 @@
 	const go = (n: number) => goto(`?mois=${shiftMonth(month, n)}`);
 
 	async function printOrPdf() {
-		if (!matchMedia('(pointer: coarse)').matches) return window.print();
 		pdfBusy = true;
+		info = '';
 		try {
 			const blob = await tablePdf(
 				`Heures supplémentaires · ${monthLabel(month)}`,
@@ -59,7 +60,8 @@
 				rows.map((r) => [`${r.person.full_name}\n${sitesOf(r.person)} · base ${formatHours(r.person.weekly_base)}`, ...mondays.map((_, i) => cell(r, i)), formatHours(r.total)]),
 				['Total', ...mondays.map((_, i) => formatHours(weekSum(i))), formatHours(grand)]
 			);
-			await shareOrDownload(blob, `heures-sup-${month}.pdf`);
+			const saved = await shareOrDownload(blob, `heures-sup-${month}.pdf`);
+			if (saved) info = 'PDF téléchargé : ouvrez-le (dossier Téléchargements) pour l\'imprimer.';
 		} catch (e) {
 			error = frenchError((e as Error).message);
 		} finally {
@@ -92,6 +94,7 @@
 </p>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
+{#if info}<p class="ok" role="status">{info}</p>{/if}
 
 {#if data}
 	{#if rows.length === 0}

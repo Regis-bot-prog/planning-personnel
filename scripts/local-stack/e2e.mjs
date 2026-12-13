@@ -365,6 +365,21 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await r.context().close();
 }
 
+// --- Ordinateur : « Imprimer / PDF » donne le même PDF paysage que sur téléphone
+{
+	const page = await as('G');
+	await page.goto(`${APP}/tableau?semaine=${W}`);
+	await page.getByText('E1 Centre').waitFor();
+	const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.getByRole('button', { name: 'Imprimer / PDF' }).click()]);
+	check(dl.suggestedFilename().endsWith('.pdf'), `Ordinateur : PDF téléchargé (${dl.suggestedFilename()})`);
+	check((await page.getByRole('status').innerText()).includes('PDF téléchargé'), 'Ordinateur : message après le téléchargement');
+	await page.goto(`${APP}/heures?mois=2027-02`);
+	await page.locator('tbody tr').first().waitFor();
+	const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.getByRole('button', { name: 'Imprimer / PDF' }).click()]);
+	check(dl2.suggestedFilename() === 'heures-sup-2027-02.pdf', 'Heures sup. : PDF téléchargé sur ordinateur');
+	await page.context().close();
+}
+
 // --- Copier la journée d'un employé et la coller sur un autre employé
 {
 	const page = await as('G');
