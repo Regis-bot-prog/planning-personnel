@@ -6,7 +6,7 @@ export interface PdfRow {
 	name: string;
 	sub: string;
 	/** Un morceau par service de la journée (coupure = 2 morceaux, chacun sa couleur). */
-	cells: { text: string; kind: Kind }[][];
+	cells: { text: string; kind: Kind; other?: boolean }[][];
 	total: string;
 }
 
@@ -16,6 +16,10 @@ const FILL: Record<Kind, [number, number, number]> = {
 	continu: [227, 232, 238],
 	conge: [249, 214, 220]
 };
+
+// Service dans un autre établissement que celui du planning imprimé.
+const OTHER: [number, number, number] = [212, 237, 218];
+const fillOf = (p: { kind: Kind; other?: boolean }) => (p.other ? OTHER : FILL[p.kind]);
 
 // Les polices de base du PDF ne connaissent pas certains signes typographiques.
 const clean = (s: string) => s.replace(/[–—]/g, '-').replace(/[’‘]/g, "'").replace(/ | /g, ' ');
@@ -28,6 +32,12 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 	doc.setFontSize(9);
 	doc.setTextColor(93, 107, 122);
 	doc.text(clean(subtitle), 10, 18);
+	if (rows.some((r) => r.cells.some((c) => c.some((x) => x.other)))) {
+		const x = 10 + doc.getTextWidth(clean(subtitle)) + 6;
+		doc.setFillColor(...OTHER);
+		doc.rect(x, 15.3, 4, 3.4, 'F');
+		doc.text('Service dans un autre établissement', x + 5.5, 18);
+	}
 	// Largeurs fixes : 277 mm utiles en A4 paysage.
 	const NAME_W = 36, TOTAL_W = 26, PAD = 1.5;
 	const DAY_W = (277 - NAME_W - TOTAL_W) / 7;
@@ -60,7 +70,7 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 			if (d.section !== 'body' || !isDay(d.column.index)) return;
 			const parts = rows[d.row.index].cells[d.column.index - 1];
 			d.cell.styles.fontSize = dayFs;
-			if (parts.length === 1) d.cell.styles.fillColor = FILL[parts[0].kind];
+			if (parts.length === 1) d.cell.styles.fillColor = fillOf(parts[0]);
 		},
 		willDrawCell: (d) => {
 			if (d.section !== 'body') return;
@@ -104,7 +114,7 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 				const last = i === parts.length - 1;
 				const textTop = top + (i === 0 ? PAD : lineH / 2);
 				const bottom = last ? c.y + c.height : textTop + lines.length * lineH + lineH / 2;
-				doc.setFillColor(...FILL[part.kind]);
+				doc.setFillColor(...fillOf(part));
 				doc.rect(c.x, top, c.width, bottom - top, 'F');
 				doc.text(lines, c.x + PAD, textTop, { baseline: 'top' });
 				top = bottom;

@@ -72,7 +72,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .cell{width:100%;min-height:48px;text-align:left;border:1px dashed var(--line);background:transparent;padding:4px 6px;border-radius:6px;font-size:12px}
 .cell.has{border:0}.cell:disabled{cursor:default;opacity:1}
 .sv{display:block;border-radius:4px;padding:1px 4px;margin-bottom:2px;font-size:12px}
-.sv.other{opacity:.55}
+.sv.other{background:#d4edda;color:#1e5631;outline:1px dashed #5aa469;outline-offset:-1px}
+.legend-other{display:inline-block;background:#d4edda;color:#1e5631;outline:1px dashed #5aa469;outline-offset:-1px;border-radius:4px;padding:0 6px;font-size:12px}
 .status{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .status .chip{display:flex;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px}
 .st-brouillon{color:var(--mute)}.st-soumise{color:var(--mi)}.st-publiee{color:var(--ok)}

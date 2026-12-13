@@ -144,7 +144,7 @@
 				return {
 					name: p.full_name,
 					sub: p.role === 'gerant' ? 'Gérant' : `${sitesOf(p)}\nbase ${formatHours(p.weekly_base)}`,
-					cells: days.map((d) => of(p, d).map((s) => ({ text: cellText(s) + (s.site_id ? `\n${auth.siteName(s.site_id)}` : ''), kind: s.kind }))),
+					cells: days.map((d) => of(p, d).map((s) => ({ text: cellText(s) + (s.site_id ? `\n${auth.siteName(s.site_id)}` : ''), kind: s.kind, other: filter != null && s.kind !== 'conge' && s.site_id !== filter }))),
 					total:
 						formatHours(t.shown) +
 						(filter != null && t.all !== t.shown ? `\n${formatHours(t.all)} au total` : '') +
@@ -175,13 +175,16 @@
 
 <NotifyBanner />
 <WeekNav {monday} cycle={filter != null && !!auth.sites.find((s) => s.id === filter)?.show_cycle} />
+{#if filter != null && data?.shifts.some((s) => s.site_id != null && s.site_id !== filter && rows.some((p) => p.id === s.person_id))}
+	<p class="note noprint"><span class="legend-other">En vert</span> : service dans un autre établissement que {auth.siteName(filter)}.</p>
+{/if}
 <p class="note noprint">
 	{#if isGerant}
 		Touchez une case pour créer, modifier ou supprimer les services (2 par jour maximum, avec coupure).
 	{:else if isAsst}
 		{auth.siteName(filter)} : les employés de l'établissement et ceux qui viennent y travailler cette semaine. Vous modifiez les services de vos établissements, puis vous les soumettez au gérant.
 	{:else if isResp && me?.manager_level === 'modification'}
-		{auth.siteName(me?.home_site)} : vos employés (y compris ceux partagés avec un autre point de vente) et ceux qui viennent travailler chez vous cette semaine. Vous modifiez uniquement les services de votre point de vente ; les autres apparaissent en clair.
+		{auth.siteName(me?.home_site)} : vos employés (y compris ceux partagés avec un autre point de vente) et ceux qui viennent travailler chez vous cette semaine. Vous modifiez uniquement les services de votre point de vente ; les autres apparaissent en vert.
 	{:else if isResp}
 		{auth.siteName(me?.home_site)} : consultation seule.
 	{/if}
