@@ -47,7 +47,7 @@ export const TYPES: Record<Kind, { label: string; start: string; end: string }> 
 export const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '');
 
 export const canWrite = (me: Me | null) =>
-	!!me &&
+	!!me && !me.preview &&
 	(me.role === 'gerant' || me.role === 'assistant' || (me.role === 'responsable' && me.manager_level === 'modification'));
 
 /** Établissements gérés : le sien pour un responsable, ceux attribués pour un assistant. */

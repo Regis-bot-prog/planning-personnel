@@ -7,6 +7,7 @@
 	import { configured } from '#lib/supabase.js';
 	import { push } from '#lib/push.svelte.js';
 	import type { LayoutProps } from './$types';
+	import { ROLE_LABEL } from '#lib/types.js';
 
 	let { children }: LayoutProps = $props();
 
@@ -56,6 +57,13 @@
 		</nav>
 	{/if}
 </header>
+
+{#if auth.viewing && auth.me}
+	<div class="preview noprint" role="status">
+		<span>Aperçu : vous voyez l'application comme <b>{auth.me.full_name}</b> ({ROLE_LABEL[auth.me.role]}). Rien ne peut être modifié.</span>
+		<button onclick={() => (auth.stopViewAs(), goto('/equipe'))}>Revenir à mon compte</button>
+	</div>
+{/if}
 
 <main>
 	{#if !configured}

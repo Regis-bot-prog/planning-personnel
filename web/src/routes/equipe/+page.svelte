@@ -4,6 +4,8 @@
 	import { listPeople, renameSite, savePerson, teamAction, type PersonInput } from '#lib/team.js';
 	import { ROLE_LABEL, type Person, type Role, type Level } from '#lib/types.js';
 	import { mySites } from '#lib/rules.js';
+	import { goto } from '$app/navigation';
+	import { mondayOf, todayParis } from '#lib/week.js';
 
 	// Écran du gérant : employés, responsables, droits et points de vente.
 	// L'assistant de direction y gère les employés de ses établissements.
@@ -11,10 +13,21 @@
 	const mine = $derived(mySites(auth.me));
 	const isGerantMe = $derived(auth.me?.role === 'gerant');
 	const canManage = (p: Person) =>
+		!auth.me?.preview &&
 		p.id !== auth.me?.id &&
 		(isGerantMe ||
 			(isAsst && p.role === 'employe' && p.home_site != null && mine.includes(p.home_site) && (p.second_site == null || mine.includes(p.second_site))));
 	const canEdit = (p: Person) => isGerantMe || canManage(p);
+	const canPreview = (p: Person) => isGerantMe && p.active && !!p.auth_user_id && p.id !== auth.me?.id;
+	async function preview(p: Person) {
+		error = '';
+		try {
+			await auth.startViewAs(p.id, mondayOf(todayParis()));
+			goto('/');
+		} catch (e) {
+			error = (e as Error).message;
+		}
+	}
 	const formSites = $derived(isAsst ? auth.sites.filter((s) => mine.includes(s.id)) : auth.sites);
 	let people = $state<Person[]>([]);
 	let loading = $state(true);
@@ -164,7 +177,7 @@
 <div class="card">
 	<div class="row" style="align-items:center">
 		<label style="flex:2"><input type="checkbox" bind:checked={showInactive} /> Afficher les personnes retirées</label>
-		<div style="flex:0;text-align:right"><button class="p" onclick={() => openForm(null)}>Ajouter une personne</button></div>
+		{#if !auth.me?.preview}<div style="flex:0;text-align:right"><button class="p" onclick={() => openForm(null)}>Ajouter une personne</button></div>{/if}
 	</div>
 	{#if loading}
 		<p class="note">Chargement…</p>
@@ -200,6 +213,7 @@
 							<td style="white-space:nowrap">
 								{#if p.active}
 									{#if canEdit(p)}<button onclick={() => openForm(p)}>Modifier</button>{/if}
+									{#if canPreview(p)}<button onclick={() => preview(p)}>Voir comme</button>{/if}
 									{#if canManage(p)}
 										<button disabled={acting === p.id} onclick={() => act('inviter', p)}>
 											{p.auth_user_id ? 'Renvoyer le lien' : 'Inviter'}

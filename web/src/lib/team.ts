@@ -1,3 +1,4 @@
+import { auth } from './auth.svelte.js';
 import { supabase } from './supabase';
 import type { Person } from './types';
 
@@ -19,6 +20,12 @@ export async function teamAction(action: 'inviter' | 'retirer' | 'reactiver', pe
 }
 
 export async function listPeople(): Promise<Person[]> {
+	if (auth.viewing) {
+		// Aperçu d'un assistant : sa liste, calculée sous son identité.
+		const { data, error } = await supabase.rpc('view_as', { p_person: auth.viewing.id, p_monday: '2000-01-03' });
+		if (error) throw error;
+		return ((data as { team: Person[] | null }).team ?? []) as Person[];
+	}
 	const { data, error } = await supabase.rpc('admin_people');
 	if (error) throw error;
 	return data as Person[];

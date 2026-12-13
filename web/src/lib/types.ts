@@ -12,6 +12,8 @@ export interface Me {
 	phone: string | null;
 	/** Établissements attribués (assistant de direction). */
 	managed_sites: number[];
+	/** Aperçu « Voir comme » du gérant : lecture seule. */
+	preview?: boolean;
 }
 
 export interface Person {

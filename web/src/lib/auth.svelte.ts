@@ -7,6 +7,9 @@ class AuthState {
 	me = $state<Me | null>(null);
 	sites = $state<Site[]>([]);
 	ready = $state(false);
+	/** Aperçu « Voir comme » : la personne regardée, et le profil du gérant à rétablir. */
+	viewing = $state<{ id: string; name: string } | null>(null);
+	#ownMe: Me | null = null;
 	/** Connecté à un compte qui n'a pas (ou plus) de fiche active. */
 	noProfile = $state(false);
 
@@ -27,6 +30,7 @@ class AuthState {
 		const changed = session?.user.id !== this.session?.user.id;
 		this.session = session;
 		if (!session) {
+			this.viewing = null;
 			this.me = null;
 			this.sites = [];
 			this.noProfile = false;
@@ -44,6 +48,23 @@ class AuthState {
 		this.me = me ?? null;
 		this.sites = (sites as Site[] | null) ?? [];
 		this.noProfile = !me;
+	}
+
+	/** Le gérant regarde l'application comme une autre personne (lecture seule). */
+	async startViewAs(personId: string, monday: string) {
+		const { data, error } = await supabase.rpc('view_as', { p_person: personId, p_monday: monday });
+		if (error) throw error;
+		const me = (data as { me: Me | null }).me;
+		if (!me) throw new Error('Aperçu impossible pour cette personne.');
+		if (!this.viewing) this.#ownMe = this.me;
+		this.viewing = { id: personId, name: me.full_name };
+		this.me = { ...me, weekly_base: Number(me.weekly_base), managed_sites: me.managed_sites ?? [], preview: true };
+	}
+
+	stopViewAs() {
+		if (!this.viewing) return;
+		this.me = this.#ownMe;
+		this.viewing = null;
 	}
 
 	siteName(id: number | null | undefined) {

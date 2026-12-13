@@ -270,6 +270,31 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await r.context().close();
 }
 
+// --- Gérant : « Voir comme »
+{
+	const page = await as('G');
+	await page.goto(`${APP}/equipe`);
+	await page.getByText('E1 Centre').waitFor();
+	await page.locator('tr', { hasText: 'E1 Centre' }).getByRole('button', { name: 'Voir comme' }).click();
+	await page.waitForURL('**/semaine**');
+	await page.getByText('Aperçu : vous voyez').waitFor();
+	check(await page.getByRole('link', { name: 'Équipe et droits' }).count() === 0, 'Voir comme E1 : menu de l\'employé');
+	await page.screenshot({ path: `${OUT}/17-voir-comme-employe.png`, fullPage: true });
+	await page.getByRole('button', { name: 'Revenir à mon compte' }).click();
+	await page.waitForURL('**/equipe');
+	await page.locator('tr', { hasText: 'Resp Centre' }).getByRole('button', { name: 'Voir comme' }).click();
+	await page.waitForURL('**/tableau**');
+	await page.getByText('E1 Centre').waitFor();
+	check(await page.locator('button.cell:not([disabled])').count() === 0, 'Voir comme responsable : aucune case modifiable');
+	check(await page.getByRole('button', { name: /Soumettre/ }).count() === 0, 'Voir comme responsable : pas de soumission');
+	check(await page.getByText('E4 Univ').count() === 0, 'Voir comme responsable : ne montre que son établissement');
+	await page.screenshot({ path: `${OUT}/18-voir-comme-responsable.png`, fullPage: true });
+	await page.getByRole('button', { name: 'Revenir à mon compte' }).click();
+	await page.waitForURL('**/equipe');
+	check(await page.getByText('Points de vente').isVisible(), 'Retour au compte du gérant');
+	await page.context().close();
+}
+
 // --- Gérant sur téléphone : PDF au lieu de l'impression
 {
 	const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR', timezoneId: 'Europe/Paris', acceptDownloads: true });

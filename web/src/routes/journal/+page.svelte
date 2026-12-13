@@ -11,7 +11,7 @@
 	const monday = $derived(weekFromParam(page.url.searchParams.get('semaine')));
 	const isAsst = $derived(auth.me?.role === 'assistant');
 	const today = todayParis();
-	const editable = (d: string) => isAsst && (d === today || d === addDays(today, -1));
+	const editable = (d: string) => isAsst && !auth.me?.preview && (d === today || d === addDays(today, -1));
 
 	let assistants = $state<{ id: string; full_name: string }[]>([]);
 	let who = $state<string | null>(null);

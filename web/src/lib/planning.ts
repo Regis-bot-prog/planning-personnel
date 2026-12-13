@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js';
+import { auth } from './auth.svelte.js';
 import { addDays } from './week.js';
 import { canEditShift, canPlace, hhmm, type DraftShift, type PersonRow, type Shift } from './rules.js';
 import type { Me } from './types.js';
@@ -20,6 +21,13 @@ export interface WeekData {
 
 /** Charge une semaine. La base ne renvoie que ce que le connecté a le droit de voir. */
 export async function loadWeek(monday: string): Promise<WeekData> {
+	if (auth.viewing) {
+		// Aperçu du gérant : calculé par la base sous l'identité de la personne regardée.
+		const { data, error } = await supabase.rpc('view_as', { p_person: auth.viewing.id, p_monday: monday });
+		if (error) throw error;
+		const d = data as { shifts: Shift[]; people: PersonRow[]; weeks: WeekRow[] };
+		return { shifts: d.shifts, people: d.people.map((x) => ({ ...x, weekly_base: Number(x.weekly_base) })), weeks: d.weeks };
+	}
 	const [s, p, w] = await Promise.all([
 		supabase
 			.from('shifts')
