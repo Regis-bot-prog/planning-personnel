@@ -81,3 +81,7 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .blk{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
 .ro{font-size:13px;color:var(--mute);background:var(--bg);border-radius:8px;padding:8px;margin-top:8px}
 @media print{.onlyprint{display:block!important}header.top,.noprint,.bar button{display:none!important}main{max-width:none;padding:0}.grid{border:0;overflow:visible}.grid table{min-width:0;font-size:11px}.cell{border:0;min-height:0}body{background:#fff;color:#000}}
+/* Heures supplémentaires du mois */
+.otable td,.otable th{text-align:center}
+.otable td:first-child,.otable th:first-child{text-align:left}
+.otable tfoot th{background:var(--soft,#eef1fc);border-top:2px solid var(--line)}

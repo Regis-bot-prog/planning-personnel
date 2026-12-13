@@ -145,3 +145,23 @@ export async function copyPreviousWeek(
 	}
 	return { copied, kept, failed };
 }
+
+/** Services et personnes sur une période (pages de 1000 lignes, limite du serveur). */
+export async function loadRange(from: string, to: string): Promise<{ shifts: Shift[]; people: PersonRow[] }> {
+	const shifts: Shift[] = [];
+	for (let at = 0; ; at += 1000) {
+		const { data, error } = await supabase
+			.from('shifts')
+			.select('id, person_id, day, slot, kind, start_time, end_time, site_id')
+			.gte('day', from)
+			.lte('day', to)
+			.order('id')
+			.range(at, at + 999);
+		if (error) throw error;
+		shifts.push(...((data ?? []) as Shift[]));
+		if (!data || data.length < 1000) break;
+	}
+	const p = await supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active').order('full_name');
+	if (p.error) throw p.error;
+	return { shifts, people: ((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) })) };
+}

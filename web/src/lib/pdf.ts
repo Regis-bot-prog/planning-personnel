@@ -64,3 +64,26 @@ export async function shareOrDownload(blob: Blob, filename: string) {
 	a.remove();
 	setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+/** PDF d'un tableau simple (première colonne en gras, dernière ligne = total). */
+export async function tablePdf(title: string, subtitle: string, head: string[], body: string[][], foot?: string[]): Promise<Blob> {
+	const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+	const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+	doc.setFontSize(14);
+	doc.text(clean(title), 10, 12);
+	doc.setFontSize(9);
+	doc.setTextColor(93, 107, 122);
+	doc.text(clean(subtitle), 10, 18);
+	autoTable(doc, {
+		startY: 22,
+		margin: { left: 10, right: 10 },
+		head: [head.map(clean)],
+		body: body.map((r) => r.map(clean)),
+		foot: foot ? [foot.map(clean)] : undefined,
+		styles: { fontSize: 9, cellPadding: 1.8, lineColor: [221, 226, 232], lineWidth: 0.1 },
+		headStyles: { fillColor: [47, 75, 208], textColor: 255 },
+		footStyles: { fillColor: [238, 241, 252], textColor: [20, 30, 40], fontStyle: 'bold' },
+		columnStyles: { 0: { fontStyle: 'bold' } }
+	});
+	return doc.output('blob');
+}

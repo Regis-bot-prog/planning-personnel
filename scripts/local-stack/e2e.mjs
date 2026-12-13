@@ -354,6 +354,35 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await r.context().close();
 }
 
+// --- Heures supplémentaires du mois (gérant seul)
+{
+	const page = await as('G');
+	await page.goto(`${APP}/heures?mois=2027-02`);
+	await page.getByRole('heading', { name: 'Février 2027' }).waitFor();
+	await page.locator('tbody tr', { hasText: 'E1 Centre' }).waitFor();
+	const row = (await page.locator('tbody tr', { hasText: 'E1 Centre' }).innerText()).replace(/\u00a0/g, ' ');
+	check(row.includes('+5 h') && row.includes('40 h prévues'), 'Heures sup. : E1 +5 h la semaine du 8 février');
+	check((await page.locator('tfoot').innerText()).replace(/\u00a0/g, ' ').includes('5 h'), 'Heures sup. : total du mois');
+	check(!(await page.locator('tbody').innerText()).includes('Gérant'), 'Heures sup. : le gérant n\'apparaît pas');
+	check((await page.locator('thead th').count()) === 6, 'Février 2027 : 4 semaines (+ employé et total)');
+	await page.getByRole('tab', { name: 'Gare' }).click();
+	check(!(await page.getByText('E1 Centre').isVisible()), 'Heures sup. : onglet Gare sans E1');
+	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await page.screenshot({ path: `${OUT}/heures-sup.png`, fullPage: true });
+	await page.goto(`${APP}/heures?mois=2026-12`);
+	await page.getByRole('heading', { name: 'Décembre 2026' }).waitFor();
+	check((await page.locator('thead th').count()) === 6, 'Décembre 2026 : semaines du 30/11 au 21/12');
+	check(await page.getByRole('link', { name: 'Heures sup.' }).isVisible(), 'Menu : lien Heures sup. pour le gérant');
+	await page.context().close();
+	for (const who of ['R1', 'A', 'E1']) {
+		const p = await as(who);
+		await p.goto(`${APP}/heures`);
+		await p.waitForURL((u) => !u.pathname.startsWith('/heures'), { timeout: 10000 }).catch(() => {});
+		check(!new URL(p.url()).pathname.startsWith('/heures'), `Heures sup. : ${who} renvoyé ailleurs`);
+		await p.context().close();
+	}
+}
+
 await browser.close();
 console.log(failures ? `== ${failures} échec(s)` : '== tout est passé');
 process.exit(failures ? 1 : 0);

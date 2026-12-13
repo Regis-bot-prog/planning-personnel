@@ -16,7 +16,7 @@
 
 	const PUBLIC = ['/connexion'];
 	// Écrans réservés : rôle(s) autorisé(s).
-	const RESERVED: Record<string, string[]> = { '/equipe': ['gerant', 'assistant'], '/journal': ['gerant', 'assistant'] };
+	const RESERVED: Record<string, string[]> = { '/equipe': ['gerant', 'assistant'], '/journal': ['gerant', 'assistant'], '/heures': ['gerant'] };
 
 	// Redirige vers la connexion si besoin, et protège les écrans du gérant.
 	// (L'interface ne fait que suivre : les droits réels sont appliqués par la base.)
@@ -37,7 +37,8 @@
 						{ href: '/tableau', label: 'Planning' },
 						...(auth.me.role === 'gerant' || auth.me.role === 'assistant'
 							? [{ href: '/equipe', label: 'Équipe et droits' }, { href: '/journal', label: 'Journal de bord' }]
-							: [])
+							: []),
+						...(auth.me.role === 'gerant' && !auth.me.preview ? [{ href: '/heures', label: 'Heures sup.' }] : [])
 					]
 	);
 </script>
