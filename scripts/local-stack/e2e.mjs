@@ -365,6 +365,13 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.waitForTimeout(800);
 	check((await cellText(page, 'E2 Centre', 0)).includes('Congé'), 'Onglet Centre-ville : le congé de E2 s’affiche');
 	await page.screenshot({ path: `${OUT}/conge-onglet.png`, fullPage: true });
+	await page.goto(`${APP}/tableau?semaine=2027-02-08`);
+	await page.getByRole('tab', { name: 'Centre-ville' }).click();
+	await page.getByText('E1 Centre').waitFor();
+	await page.waitForTimeout(500);
+	const tot = (await page.locator('tbody tr', { hasText: 'E1 Centre' }).locator('td').last().innerText()).replace(/\u00a0/g, ' ');
+	check(tot.includes('40 h') && tot.includes('+5 h sup.'), 'Onglet Centre-ville : heures sup. affichées à droite (' + tot.replace(/\n/g, ' / ') + ')');
+	await page.screenshot({ path: `${OUT}/heures-sup-onglet.png`, fullPage: true });
 	await page.context().close();
 }
 
@@ -385,6 +392,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.screenshot({ path: `${OUT}/heures-sup.png`, fullPage: true });
 	await page.goto(`${APP}/heures?mois=2026-12`);
 	await page.getByRole('heading', { name: 'Décembre 2026' }).waitFor();
+	await page.getByText('Sem. 30/11 au 6/12').waitFor();
 	check((await page.locator('thead th').count()) === 6, 'Décembre 2026 : semaines du 30/11 au 21/12');
 	check(await page.getByRole('link', { name: 'Heures sup.' }).isVisible(), 'Menu : lien Heures sup. pour le gérant');
 	await page.context().close();

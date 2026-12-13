@@ -141,7 +141,7 @@
 							kind: shown[0]?.kind ?? null
 						};
 					}),
-					total: formatHours(t.shown) + (p.role !== 'gerant' && (filter == null || isMgr) && t.overtime > 0 ? `\n+${formatHours(t.overtime)} sup.` : '')
+					total: formatHours(t.shown) + (p.role !== 'gerant' && t.overtime > 0 ? `\n+${formatHours(t.overtime)} sup.` : '')
 				};
 			});
 			const where = filter != null ? auth.siteName(filter) : 'Tous les points de vente';
@@ -254,7 +254,7 @@
 						<td>
 							{formatHours(t.shown)}
 							{#if filter != null && t.all !== t.shown}<br /><small class="note">{formatHours(t.all)} au total</small>{/if}
-							{#if p.role !== 'gerant' && (filter == null || isMgr) && t.overtime > 0}<br /><b class="ot">+{formatHours(t.overtime)} sup.</b>{/if}
+							{#if p.role !== 'gerant' && t.overtime > 0}<br /><b class="ot">+{formatHours(t.overtime)} sup.</b>{/if}
 						</td>
 					</tr>
 				{:else}
