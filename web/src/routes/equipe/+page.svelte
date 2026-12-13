@@ -24,7 +24,11 @@
 	}
 	load();
 
-	const visible = $derived(people.filter((p) => showInactive || p.active));
+	// Gérants à part, en haut de la liste ; ensuite responsables et employés.
+	const isG = (p: Person) => p.role === 'gerant';
+	const visible = $derived(
+		people.filter((p) => showInactive || p.active).sort((a, b) => Number(isG(b)) - Number(isG(a)))
+	);
 
 	// --- Fiche (création / modification)
 	let dlg = $state<HTMLDialogElement>();
@@ -157,7 +161,10 @@
 					<tr><th>Nom</th><th>Rôle</th><th>Point de vente</th><th>Base</th><th>Accès</th><th></th></tr>
 				</thead>
 				<tbody>
-					{#each visible as p (p.id)}
+					{#each visible as p, i (p.id)}
+						{#if i === 0 || isG(visible[i - 1]) !== isG(p)}
+							<tr class="grp"><th colspan="6">{isG(p) ? 'Gérance' : 'Équipe'}</th></tr>
+						{/if}
 						<tr>
 							<td><b>{p.full_name}</b><br /><small class="note">{p.email ?? p.phone ?? 'sans coordonnées'}</small></td>
 							<td>
