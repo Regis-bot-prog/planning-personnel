@@ -10,7 +10,10 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			// Application à page unique : tout est servi en statique, les données viennent de Supabase.
-			adapter: adapter({ fallback: '200.html' })
+			adapter: adapter({ fallback: '200.html' }),
+			// Détecte une nouvelle mise en ligne : la navigation suivante recharge la page entière
+			// (une appli restée ouverte sur le téléphone ne cherche pas d'anciens fichiers).
+			version: { pollInterval: 60_000 }
 		})
 	],
 	test: {

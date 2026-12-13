@@ -134,4 +134,5 @@ jobs:
           cat /tmp/hostkey >> ~/.ssh/known_hosts
           lftp -u "$OVH_FTP_USER,$OVH_FTP_PASSWORD" "sftp://$OVH_FTP_HOST" -e "
             set net:max-retries 2;
-            mirror --reverse --delete --verbose --exclude-glob .well-known/ web/build '$OVH_FTP_DIR'; bye"
+            mirror --reverse --verbose web/build/_app/immutable '$OVH_FTP_DIR/_app/immutable';
+            mirror --reverse --delete --verbose --exclude-glob .well-known/ --exclude-glob _app/immutable/ web/build '$OVH_FTP_DIR'; bye"

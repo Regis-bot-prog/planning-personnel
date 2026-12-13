@@ -4,6 +4,8 @@ Options -Indexes
 RewriteEngine On
 RewriteCond %{HTTPS} off
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+# Un fichier technique manquant doit répondre 404 (et non la page de l'application).
+RewriteCond %{REQUEST_URI} !^/_app/
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ /200.html [L]
