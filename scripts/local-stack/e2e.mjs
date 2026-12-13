@@ -354,6 +354,20 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await r.context().close();
 }
 
+// --- Congé visible dans l'onglet d'un établissement
+{
+	const page = await as('G');
+	await page.goto(`${APP}/tableau?semaine=2027-01-11`);
+	await page.getByRole('tab', { name: 'Centre-ville' }).click();
+	await page.getByRole('button', { name: 'E2 Centre, Lun' }).click();
+	await page.locator('#ty0').selectOption('conge');
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.waitForTimeout(800);
+	check((await cellText(page, 'E2 Centre', 0)).includes('Congé'), 'Onglet Centre-ville : le congé de E2 s’affiche');
+	await page.screenshot({ path: `${OUT}/conge-onglet.png`, fullPage: true });
+	await page.context().close();
+}
+
 // --- Heures supplémentaires du mois (gérant seul)
 {
 	const page = await as('G');
