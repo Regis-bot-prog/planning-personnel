@@ -125,6 +125,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.getByRole('button', { name: 'Annuler', exact: true }).click();
 	await page.screenshot({ path: `${OUT}/5-resp-tableau.png`, fullPage: true });
 	check((await page.locator('tfoot').count()) === 0, 'Resp : pas de total cumulé de l’équipe');
+	check(await page.getByRole('button', { name: 'Imprimer / PDF' }).isVisible(), 'Resp : peut imprimer le planning');
 	check((await page.locator('.chip').innerText()).includes('Modifiée, à valider'), 'Resp : semaine publiée modifiée, en attente de validation du gérant');
 	await page.getByRole('button', { name: 'Semaine suivante' }).click();
 	await page.locator('.chip').getByRole('button', { name: 'Soumettre au gérant' }).click();

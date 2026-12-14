@@ -53,6 +53,30 @@
 	}
 	load();
 
+	// Mise à jour discrète (sans « Chargement… ») : en revenant sur l'application et toutes les
+	// 30 secondes, pour voir sans relancer qu'une personne a accepté l'invitation.
+	async function refresh() {
+		if (document.visibilityState !== 'visible' || loading) return;
+		try {
+			const [list, st] = await Promise.all([listPeople(), teamStatus()]);
+			people = list;
+			status = st;
+		} catch {
+			/* on réessaiera au prochain passage */
+		}
+	}
+	$effect(() => {
+		const events = ['focus', 'pageshow', 'online'] as const;
+		document.addEventListener('visibilitychange', refresh);
+		for (const ev of events) window.addEventListener(ev, refresh);
+		const poll = setInterval(refresh, 30_000);
+		return () => {
+			clearInterval(poll);
+			document.removeEventListener('visibilitychange', refresh);
+			for (const ev of events) window.removeEventListener(ev, refresh);
+		};
+	});
+
 	// Gérants à part, en haut de la liste, puis la direction, puis l'équipe.
 	const group = (p: Person) => (p.role === 'gerant' ? 0 : p.role === 'assistant' ? 1 : 2);
 	const GROUP_LABEL = ['Direction', 'Assistant', 'Équipe'];

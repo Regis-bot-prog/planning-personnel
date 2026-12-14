@@ -233,7 +233,7 @@
 			{/if}
 		</div>
 	{/each}
-	{#if isGerant || isAsst}
+	{#if isGerant || isAsst || isResp}
 		<button style="margin-left:auto" disabled={pdfBusy} onclick={printOrPdf}>{pdfBusy ? 'Préparation du PDF…' : 'Imprimer / PDF'}</button>
 	{/if}
 	{#if canWrite(me)}

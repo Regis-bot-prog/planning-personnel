@@ -3,6 +3,7 @@ import { supabase } from './supabase.js';
 const VAPID = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined;
 
 export const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isAndroid = () => /android/i.test(navigator.userAgent);
 export const isStandalone = () =>
 	matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
@@ -13,21 +14,24 @@ function urlBase64ToUint8Array(base64: string) {
 }
 
 class PushState {
-	/** 'unsupported' | 'ios-install' (iPhone hors écran d'accueil) | 'default' | 'granted' | 'denied' */
-	status = $state<'unsupported' | 'ios-install' | 'default' | 'granted' | 'denied'>('unsupported');
+	/** 'unsupported' | 'ios-install' (iPhone hors écran d'accueil) | 'android-browser' (navigateur intégré, ex. Gmail) | 'default' | 'granted' | 'denied' */
+	status = $state<'unsupported' | 'ios-install' | 'android-browser' | 'default' | 'granted' | 'denied'>('unsupported');
 	busy = $state(false);
 	error = $state('');
 	#reg: ServiceWorkerRegistration | null = null;
 
 	async start() {
-		if (!('serviceWorker' in navigator)) return;
+		if (!('serviceWorker' in navigator)) {
+			if (isAndroid() && VAPID) this.status = 'android-browser';
+			return;
+		}
 		try {
 			this.#reg = await navigator.serviceWorker.register('/sw.js');
 		} catch {
 			return;
 		}
 		if (!('PushManager' in window) || !('Notification' in window) || !VAPID) {
-			this.status = isIos() && !isStandalone() ? 'ios-install' : 'unsupported';
+			this.status = isIos() && !isStandalone() ? 'ios-install' : isAndroid() && VAPID ? 'android-browser' : 'unsupported';
 			return;
 		}
 		this.status = Notification.permission as 'default' | 'granted' | 'denied';
