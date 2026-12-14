@@ -2,7 +2,7 @@
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
+	import { page, updated } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
 	import { configured, supabase } from '#lib/supabase.js';
 	import { push } from '#lib/push.svelte.js';
@@ -13,6 +13,20 @@
 
 	auth.start();
 	push.start();
+
+	// Nouvelle version en ligne : une application restée ouverte en arrière-plan (téléphone)
+	// se recharge en revenant au premier plan, avant qu'on ait commencé à y taper quoi que ce soit.
+	$effect(() => {
+		const onVis = async () => {
+			if (document.visibilityState === 'hidden') {
+				if (updated.current) location.reload();
+			} else if (updated.current || (await updated.check().catch(() => false))) {
+				location.reload();
+			}
+		};
+		document.addEventListener('visibilitychange', onVis);
+		return () => document.removeEventListener('visibilitychange', onVis);
+	});
 
 	// Dernière activité, visible du gérant dans « Équipe et droits » (au plus toutes les 5 minutes).
 	let lastTouch = 0;
