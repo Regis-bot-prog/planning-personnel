@@ -61,6 +61,14 @@
 	const of = (p: PersonRow, day: string) => shifts.filter((s) => s.person_id === p.id && s.day === day);
 	const timed = (list: Shift[]) => list.map((s) => ({ start: s.start_time, end: s.end_time, site: s.site_id }));
 	const totalsOf = (p: PersonRow) => weekTotals(timed(shifts.filter((s) => s.person_id === p.id)), p.weekly_base, filter);
+	// Total cumulé des employés affichés (hors gérant), visible du gérant seulement.
+	const teamTotal = $derived.by(() => {
+		const list = rows.filter((p) => p.role !== 'gerant').map(totalsOf);
+		return { hours: list.reduce((a, t) => a + t.shown, 0), overtime: list.reduce((a, t) => a + t.overtime, 0) };
+	});
+	const teamTotalText = $derived(
+		formatHours(teamTotal.hours) + (teamTotal.overtime > 0 ? `\ndont +${formatHours(teamTotal.overtime)} sup.` : '')
+	);
 
 	// Statut de la semaine par point de vente (absence de ligne = brouillon).
 	const weekOf = (site: number) => data?.weeks.find((w) => w.site_id === site);
@@ -165,7 +173,8 @@
 				`Planning · ${weekTitle(monday)}${filter != null && auth.sites.find((s) => s.id === filter)?.show_cycle ? ' · ' + cycleOf(monday) : ''}`,
 				where,
 				['Employé', ...days.map((d, i) => `${DAYS[i]} ${dayNum(d)}`), 'Total'],
-				pdfRows
+				pdfRows,
+				isGerant && rows.length ? { label: `Total cumulé de l'équipe${filter != null ? ' (' + auth.siteName(filter) + ')' : ''}`, total: teamTotalText } : undefined
 			);
 			const saved = await shareOrDownload(blob, `planning-${monday}${filter != null ? '-' + auth.siteName(filter).normalize('NFD').toLowerCase().replace(/[^a-z]+/g, '-') : ''}.pdf`);
 			if (saved) info = 'PDF téléchargé : ouvrez-le (dossier Téléchargements) pour l\'imprimer.';
@@ -284,6 +293,17 @@
 					<tr><td colspan="9" class="note">Personne à afficher cette semaine.</td></tr>
 				{/each}
 			</tbody>
+			{#if isGerant && rows.length}
+				<tfoot>
+					<tr class="team-total">
+						<th colspan="8">Total cumulé de l'équipe{filter != null ? ` à ${auth.siteName(filter)}` : ''}</th>
+						<td>
+							<b>{formatHours(teamTotal.hours)}</b>
+							{#if teamTotal.overtime > 0}<br /><b class="ot">dont +{formatHours(teamTotal.overtime)} sup.</b>{/if}
+						</td>
+					</tr>
+				</tfoot>
+			{/if}
 		</table>
 	</div>
 {:else if !error}

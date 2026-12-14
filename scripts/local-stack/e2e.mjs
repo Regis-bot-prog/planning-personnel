@@ -124,6 +124,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check(await page.getByText('non modifiable').isVisible(), 'Resp : service Gare de son employé affiché en lecture');
 	await page.getByRole('button', { name: 'Annuler', exact: true }).click();
 	await page.screenshot({ path: `${OUT}/5-resp-tableau.png`, fullPage: true });
+	check((await page.locator('tfoot').count()) === 0, 'Resp : pas de total cumulé de l’équipe');
 	check((await page.locator('.chip').innerText()).includes('Modifiée, à valider'), 'Resp : semaine publiée modifiée, en attente de validation du gérant');
 	await page.getByRole('button', { name: 'Semaine suivante' }).click();
 	await page.locator('.chip').getByRole('button', { name: 'Soumettre au gérant' }).click();
@@ -439,6 +440,9 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const tot = (await page.locator('tbody tr', { hasText: 'E1 Centre' }).locator('td').last().innerText()).replace(/\u00a0/g, ' ');
 	check(tot.includes('40 h') && tot.includes('+5 h sup.'), 'Onglet Centre-ville : heures sup. affichées à droite (' + tot.replace(/\n/g, ' / ') + ')');
 	await page.screenshot({ path: `${OUT}/heures-sup-onglet.png`, fullPage: true });
+	const foot = (await page.locator('tfoot tr.team-total').innerText()).replace(/\u00a0/g, ' ');
+	check(foot.includes("Total cumulé de l'équipe") && foot.includes('dont +5 h sup.'), 'Gérant : total cumulé de l’équipe en bas (' + foot.replace(/\n/g, ' / ') + ')');
+	await page.screenshot({ path: `${OUT}/total-equipe.png`, fullPage: true });
 	await page.context().close();
 }
 

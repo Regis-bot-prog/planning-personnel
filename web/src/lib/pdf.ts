@@ -24,7 +24,7 @@ const fillOf = (p: { kind: Kind; other?: boolean }) => (p.other ? OTHER : FILL[p
 // Les polices de base du PDF ne connaissent pas certains signes typographiques.
 const clean = (s: string) => s.replace(/[–—]/g, '-').replace(/[’‘]/g, "'").replace(/ | /g, ' ');
 
-export async function weekPdf(title: string, subtitle: string, head: string[], rows: PdfRow[]): Promise<Blob> {
+export async function weekPdf(title: string, subtitle: string, head: string[], rows: PdfRow[], foot?: { label: string; total: string }): Promise<Blob> {
 	const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
 	const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 	doc.setFontSize(14);
@@ -59,6 +59,9 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 		head: [head.map(clean)],
 		// Une ligne vide entre deux services réserve la place de la séparation de couleur.
 		body: rows.map((r) => [clean(`${r.name}\n${r.sub}`), ...r.cells.map((c) => clean(c.map((x) => x.text).join('\n\n'))), clean(r.total)]),
+		foot: foot ? [[{ content: clean(foot.label), colSpan: 8, styles: { halign: 'right' } }, clean(foot.total)]] : undefined,
+		showFoot: 'lastPage',
+		footStyles: { fillColor: [238, 241, 252], textColor: [20, 30, 40], fontStyle: 'bold' },
 		styles: { fontSize: 8, cellPadding: PAD, valign: 'top', lineColor: [221, 226, 232], lineWidth: 0.1, overflow: 'linebreak' },
 		headStyles: { fillColor: [47, 75, 208], textColor: 255 },
 		columnStyles: {
@@ -73,7 +76,7 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 			if (parts.length === 1) d.cell.styles.fillColor = fillOf(parts[0]);
 		},
 		willDrawCell: (d) => {
-			if (d.section !== 'body') return;
+			if (d.section !== 'body' && !(d.section === 'foot' && d.column.index === 8)) return;
 			const c = d.cell;
 			// Total : les heures sup. en rouge.
 			if (d.column.index === 8) {
@@ -92,8 +95,9 @@ export async function weekPdf(title: string, subtitle: string, head: string[], r
 						doc.setTextColor(...RED);
 						doc.setFont('helvetica', 'bold');
 					} else {
-						doc.setTextColor(80, 80, 80);
-						doc.setFont('helvetica', 'normal');
+						if (d.section === 'foot') doc.setTextColor(20, 30, 40);
+						else doc.setTextColor(80, 80, 80);
+						doc.setFont('helvetica', d.section === 'foot' ? 'bold' : 'normal');
 					}
 					doc.text(l, c.x + PAD, c.y + PAD + i * lh, { baseline: 'top' });
 				});
