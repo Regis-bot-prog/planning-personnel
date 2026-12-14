@@ -498,8 +498,10 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const g = await as('G');
 	await g.goto(`${APP}/tableau?semaine=${W}`);
 	await g.getByRole('tab', { name: 'Centre-ville' }).click();
+	await g.locator('td.c.changed').first().waitFor();
+	check((await g.locator('tbody tr', { hasText: 'E1 Centre' }).locator('td.c').nth(2).getAttribute('class')).includes('changed') && (await g.locator('td.c.changed').first().innerText()).includes('Avant :'), 'Gérant : la journée modifiée est encadrée avec l’ancienne version');
 	await g.screenshot({ path: `${OUT}/a-valider.png`, fullPage: true });
-	await g.locator('.chip').getByRole('button', { name: 'Valider et publier' }).click();
+	await g.locator('.chip').getByRole('button', { name: 'Valider les modifications' }).click();
 	await g.locator('dialog[open]').getByRole('button', { name: 'Publier', exact: true }).click();
 	await g.getByRole('status').waitFor();
 	await g.context().close();
@@ -508,6 +510,32 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await e2.getByText('Repos').first().waitFor();
 	check((await e2.locator('.day').nth(2).innerText()).includes('11:30'), 'Employé : voit le changement après validation du gérant');
 	await e2.context().close();
+}
+
+// --- Refus des modifications par le gérant
+{
+	const a = await as('A');
+	await a.goto(`${APP}/tableau?semaine=${W}`);
+	await a.getByRole('tab', { name: 'Centre-ville' }).click();
+	const before = await cellText(a, 'E1 Centre', 2);
+	await a.getByRole('button', { name: 'E1 Centre, Mer' }).click();
+	await a.locator('#ty0').selectOption('soir');
+	await a.getByRole('button', { name: 'Enregistrer' }).click();
+	await a.waitForTimeout(800);
+	await a.context().close();
+	const g = await as('G');
+	await g.goto(`${APP}/tableau?semaine=${W}`);
+	await g.getByRole('tab', { name: 'Centre-ville' }).click();
+	await g.locator('td.c.changed').first().waitFor();
+	await g.screenshot({ path: `${OUT}/refuser-modifs.png`, fullPage: true });
+	await g.locator('.chip').getByRole('button', { name: 'Refuser les modifications' }).click();
+	await g.locator('dialog[open]').getByRole('button', { name: 'Refuser les modifications' }).click();
+	await g.getByRole('status').waitFor();
+	await g.waitForTimeout(500);
+	check((await g.locator('td.c.changed').count()) === 0, 'Refus : plus de journée modifiée');
+	check((await cellText(g, 'E1 Centre', 2)) === before, 'Refus : la journée revient à la version publiée');
+	check((await g.locator('.chip').innerText()).includes('Publiée'), 'Refus : la semaine est de nouveau publiée');
+	await g.context().close();
 }
 
 // --- Annuler une publication faite par erreur

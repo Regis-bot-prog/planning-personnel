@@ -44,13 +44,19 @@
 		return 'le ' + d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' });
 	};
 
+	// Numéro de chargement : une réponse plus ancienne n'écrase jamais une plus récente.
+	let seq = 0;
 	async function load() {
 		loading = true;
+		const n = ++seq;
 		try {
-			people = await listPeople();
-			error = '';
+			const list = await listPeople();
 			// Le suivi est un plus : s'il échoue, la liste reste affichée.
-			status = await teamStatus().catch(() => new Map());
+			const st = await teamStatus().catch(() => new Map());
+			if (n !== seq) return;
+			people = list;
+			status = st;
+			error = '';
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -62,9 +68,11 @@
 	// Mise à jour discrète (sans « Chargement… ») : en revenant sur l'application et toutes les
 	// 30 secondes, pour voir sans relancer qu'une personne a accepté l'invitation.
 	async function refresh() {
-		if (document.visibilityState !== 'visible' || loading) return;
+		if (document.visibilityState !== 'visible' || loading || saving || acting) return;
+		const n = ++seq;
 		try {
 			const [list, st] = await Promise.all([listPeople(), teamStatus()]);
+			if (n !== seq) return;
 			people = list;
 			status = st;
 		} catch {

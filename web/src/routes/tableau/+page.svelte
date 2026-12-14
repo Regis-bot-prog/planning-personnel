@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { statusLabel, copyWeek, loadWeek, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
+	import { statusLabel, copyWeek, loadWeek, loadPublished, rejectChanges, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, addDays, cycleOf, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
 	import { canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
@@ -14,13 +14,21 @@
 	// Tableau employés × jours pour le gérant et les responsables.
 	const monday = $derived(weekFromParam(page.url.searchParams.get('semaine')));
 	let data = $state<WeekData | null>(null);
+	// Gérant : version publiée, pour montrer ce qui a été modifié depuis.
+	let published = $state<(Shift & { pub_site: number })[]>([]);
 	let error = $state('');
 	let info = $state('');
 
 	async function load(m = monday) {
 		try {
-			const d = await loadWeek(m);
-			if (m === monday) data = d;
+			const [d, pub] = await Promise.all([
+				loadWeek(m),
+				auth.me?.role === 'gerant' && !auth.viewing ? loadPublished(m) : Promise.resolve([])
+			]);
+			if (m === monday) {
+				data = d;
+				published = pub;
+			}
 			error = '';
 		} catch (e) {
 			error = frenchError((e as Error).message);
@@ -79,6 +87,23 @@
 		isResp ? auth.sites.filter((s) => s.id === me?.home_site) : gerantFilter != null ? auth.sites.filter((s) => s.id === gerantFilter) : auth.sites
 	);
 	const pubSite = (p: PersonRow, s: Shift) => s.site_id ?? p.home_site;
+	// Semaine publiée puis modifiée par un responsable ou l'assistant : en attente du gérant.
+	const pending = (site: number) => statusOf(site) === 'soumise' && !!weekOf(site)?.published_at;
+	const key = (s: Shift) => `${s.kind}|${s.start_time ?? ''}|${s.end_time ?? ''}|${s.site_id ?? ''}`;
+	/** Gérant : texte « avant » d'une case modifiée depuis la publication (null si inchangée). */
+	function changedBefore(p: PersonRow, day: string): string | null {
+		if (!isGerant) return null;
+		for (const site of auth.sites.map((x) => x.id)) {
+			if (!pending(site) || (filter != null && site !== filter)) continue;
+			const now = of(p, day).filter((s) => pubSite(p, s) === site).map(key).sort().join(';');
+			const before = published.filter((s) => s.person_id === p.id && s.day === day && s.pub_site === site);
+			if (now !== before.map(key).sort().join(';')) {
+				return before.length ? before.map(cellText).join(' + ') : 'rien';
+			}
+		}
+		return null;
+	}
+	const anyChanged = $derived(isGerant && rows.some((p) => weekDays(monday).some((d) => changedBefore(p, d) != null)));
 	const dayPublished = (p: PersonRow, list: Shift[]) =>
 		list.some((s) => { const site = pubSite(p, s); return site != null && wasPublished(site); }) ||
 		(list.length === 0 && filter != null && wasPublished(filter));
@@ -91,7 +116,7 @@
 	}
 
 	// Soumission / publication
-	let confirm = $state<{ action: 'submit' | 'publish' | 'copy' | 'unpublish'; site: number } | null>(null);
+	let confirm = $state<{ action: 'submit' | 'publish' | 'copy' | 'unpublish' | 'reject'; site: number } | null>(null);
 	let confirmDlg = $state<HTMLDialogElement>();
 	let busy = $state(false);
 	// Semaine à recopier : la précédente par défaut, ou une autre au choix (12 semaines avant, 4 après).
@@ -105,7 +130,7 @@
 		const rel = d === -1 ? ' (précédente)' : d === 1 ? ' (suivante)' : '';
 		return `${weekTitle(m)}${showCycle ? ' · ' + cycleOf(m) : ''}${rel}`;
 	};
-	function ask(action: 'submit' | 'publish' | 'copy' | 'unpublish', site: number) {
+	function ask(action: 'submit' | 'publish' | 'copy' | 'unpublish' | 'reject', site: number) {
 		if (action === 'copy') copySource = addDays(monday, -7);
 		confirm = { action, site };
 		confirmDlg?.showModal();
@@ -124,6 +149,12 @@
 						: `${r.copied} journée${r.copied > 1 ? 's' : ''} recopiée${r.copied > 1 ? 's' : ''}` +
 							(r.kept ? `, ${r.kept} déjà remplie${r.kept > 1 ? 's' : ''} laissée${r.kept > 1 ? 's' : ''} telle${r.kept > 1 ? 's' : ''} quelle${r.kept > 1 ? 's' : ''}.` : '.');
 				if (r.failed.length) error = `Non recopié : ${r.failed.map(frenchError).join(' ; ')}`;
+				await load();
+				return;
+			}
+			if (action === 'reject') {
+				await rejectChanges(site, monday);
+				info = `Modifications refusées pour ${auth.siteName(site)} : le planning est revenu à la version publiée. Personne n'est prévenu.`;
 				await load();
 				return;
 			}
@@ -194,7 +225,10 @@
 <NotifyBanner />
 <WeekNav {monday} cycle={filter != null && !!auth.sites.find((s) => s.id === filter)?.show_cycle} />
 {#if filter != null && data?.shifts.some((s) => s.site_id != null && s.site_id !== filter && rows.some((p) => p.id === s.person_id))}
-	<p class="note noprint"><span class="legend-other">En vert</span> : service dans un autre établissement que {auth.siteName(filter)}.</p>
+	{#if anyChanged}
+	<p class="note noprint"><span class="legend-changed">Encadré orange</span> : journée modifiée depuis votre publication, en attente de votre validation (l'ancienne version est indiquée sous « Avant »).</p>
+{/if}
+<p class="note noprint"><span class="legend-other">En vert</span> : service dans un autre établissement que {auth.siteName(filter)}.</p>
 {/if}
 <p class="note noprint">
 	{#if isGerant}
@@ -223,10 +257,13 @@
 		{@const st = statusOf(s.id)}
 		<div class="chip">
 			<span>{s.name} :</span> <b class="st-{st}">{statusLabel(weekOf(s.id))}</b>
-			{#if isGerant && st !== 'publiee'}
+			{#if isGerant && pending(s.id)}
+				<button class="p" onclick={() => ask('publish', s.id)}>Valider les modifications</button>
+				<button class="d" onclick={() => ask('reject', s.id)}>Refuser les modifications</button>
+			{:else if isGerant && st !== 'publiee'}
 				<button class="p" onclick={() => ask('publish', s.id)}>Valider et publier</button>
 			{/if}
-			{#if isGerant && wasPublished(s.id)}
+			{#if isGerant && wasPublished(s.id) && !pending(s.id)}
 				<button onclick={() => ask('unpublish', s.id)}>Annuler la publication</button>
 			{:else if isMgr && canWrite(me) && st !== 'publiee'}
 				<button class="p" onclick={() => ask('submit', s.id)}>{st === 'soumise' ? 'Soumettre à nouveau' : 'Soumettre au gérant'}</button>
@@ -265,7 +302,8 @@
 						{#each weekDays(monday) as d (d)}
 							{@const list = of(p, d)}
 							{@const shown = list}
-							<td class="c">
+							{@const before = changedBefore(p, d)}
+							<td class="c" class:changed={before != null}>
 								<button
 									class="cell"
 									class:has={shown.length > 0}
@@ -278,8 +316,9 @@
 											{cellText(s)}{#if s.site_id}<br />{auth.siteName(s.site_id)}{/if}
 										</span>
 									{:else}
-										{clickable(p, d) ? '+' : ''}
+										{before != null ? 'Rien' : clickable(p, d) ? '+' : ''}
 									{/each}
+									{#if before != null}<small class="was">Avant : <s>{before}</s></small>{/if}
 								</button>
 							</td>
 						{/each}
@@ -338,6 +377,8 @@
 				Ses services seront recopiés dans la {weekTitle(monday).toLowerCase()}{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''}, jour par jour (lundi sur lundi, etc.).
 				Les journées déjà remplies ne seront pas modifiées.
 				{#if statusSites.some((s) => statusOf(s.id) === 'publiee')}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés concernés déjà invités seront prévenus des ajouts.{/if}
+			{:else if confirm.action === 'reject'}
+				Refuser les modifications de la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Le planning revient exactement à la version que vous aviez publiée. Les employés ne voient aucun changement et ne reçoivent rien.
 			{:else if confirm.action === 'unpublish'}
 				Annuler la publication de la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Elle repassera en brouillon et les employés ne la verront plus jusqu'à la prochaine publication. Aucun message ne leur est envoyé.
 			{:else if confirm.action === 'publish'}
@@ -347,8 +388,8 @@
 			{/if}
 		</p>
 		<div class="acts">
-			<button onclick={() => confirmDlg?.close()}>{confirm.action === 'unpublish' ? 'Ne rien changer' : 'Annuler'}</button>
-			<button class="p" disabled={busy} onclick={doConfirm}>{confirm.action === 'publish' ? 'Publier' : confirm.action === 'copy' ? 'Copier' : confirm.action === 'unpublish' ? 'Annuler la publication' : 'Soumettre'}</button>
+			<button onclick={() => confirmDlg?.close()}>{confirm.action === 'unpublish' || confirm.action === 'reject' ? 'Ne rien changer' : 'Annuler'}</button>
+			<button class="p" disabled={busy} onclick={doConfirm}>{confirm.action === 'publish' ? 'Publier' : confirm.action === 'copy' ? 'Copier' : confirm.action === 'unpublish' ? 'Annuler la publication' : confirm.action === 'reject' ? 'Refuser les modifications' : 'Soumettre'}</button>
 		</div>
 	{/if}
 </dialog>

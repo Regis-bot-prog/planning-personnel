@@ -204,3 +204,20 @@ export async function loadRange(from: string, to: string): Promise<{ shifts: Shi
 	if (p.error) throw p.error;
 	return { shifts, people: ((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) })) };
 }
+
+/** Copie publiée de la semaine (gérant) : sert à montrer les modifications en attente. */
+export async function loadPublished(monday: string): Promise<(Shift & { pub_site: number })[]> {
+	const { data, error } = await supabase
+		.from('published_shifts')
+		.select('id, person_id, day, slot, kind, start_time, end_time, site_id, pub_site')
+		.gte('day', monday)
+		.lte('day', addDays(monday, 6));
+	if (error) throw error;
+	return (data ?? []) as (Shift & { pub_site: number })[];
+}
+
+/** Gérant : refuse les modifications en attente, le planning revient à la version publiée. */
+export async function rejectChanges(site: number, monday: string) {
+	const { error } = await supabase.rpc('reject_changes', { p_site: site, p_monday: monday });
+	if (error) throw error;
+}
