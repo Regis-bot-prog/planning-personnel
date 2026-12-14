@@ -27,6 +27,18 @@
 		document.addEventListener('visibilitychange', onVis);
 		return () => document.removeEventListener('visibilitychange', onVis);
 	});
+	// Application restée au premier plan (ordinateur) : rechargement dès qu'aucune fenêtre
+	// de saisie n'est ouverte, pour ne jamais rester sur une ancienne version.
+	$effect(() => {
+		if (!updated.current) return;
+		const tryReload = () => {
+			const busy = document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, select');
+			if (!busy) location.reload();
+		};
+		tryReload();
+		const t = setInterval(tryReload, 5000);
+		return () => clearInterval(t);
+	});
 
 	// Dernière activité, visible du gérant dans « Équipe et droits » (au plus toutes les 5 minutes).
 	let lastTouch = 0;
