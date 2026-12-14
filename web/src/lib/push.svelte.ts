@@ -34,9 +34,30 @@ class PushState {
 			this.status = isIos() && !isStandalone() ? 'ios-install' : isAndroid() && VAPID ? 'android-browser' : 'unsupported';
 			return;
 		}
-		this.status = Notification.permission as 'default' | 'granted' | 'denied';
+		this.status = await this.#permission();
 		// Déjà autorisé : on renvoie l'abonnement (il peut avoir changé, ou le compte connecté aussi).
 		if (this.status === 'granted') this.subscribe().catch(() => {});
+	}
+
+	// Sur iPhone, Notification.permission peut dire « bloqué » alors que les notifications
+	// sont autorisées dans Réglages : on croit d'abord l'abonnement existant, puis le
+	// gestionnaire d'envoi, et seulement en dernier Notification.permission.
+	async #permission(): Promise<'default' | 'granted' | 'denied'> {
+		try {
+			if (await this.#reg?.pushManager.getSubscription()) return 'granted';
+		} catch {
+			/* on continue */
+		}
+		try {
+			const st = await this.#reg?.pushManager.permissionState({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID!) });
+			if (st === 'granted') return 'granted';
+			if (st === 'prompt') return 'default';
+		} catch {
+			/* on continue */
+		}
+		const p = Notification.permission;
+		// iPhone : un « bloqué » non confirmé laisse quand même essayer le bouton.
+		return p === 'denied' && isIos() ? 'default' : (p as 'default' | 'granted' | 'denied');
 	}
 
 	async subscribe() {
@@ -46,7 +67,8 @@ class PushState {
 		try {
 			const perm = await Notification.requestPermission();
 			this.status = perm as 'default' | 'granted' | 'denied';
-			if (perm !== 'granted') return;
+			// iPhone : la réponse peut être fausse ; on tente l'abonnement quand même.
+			if (perm !== 'granted' && !isIos()) return;
 			const sub =
 				(await this.#reg.pushManager.getSubscription()) ??
 				(await this.#reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID) }));
@@ -57,7 +79,9 @@ class PushState {
 				p_auth: json.keys?.auth
 			});
 			if (error) throw error;
+			this.status = 'granted';
 		} catch (e) {
+			if (this.status === 'denied') return; // vraiment refusé : le bandeau l'explique déjà
 			this.error = "Impossible d'activer les notifications sur cet appareil.";
 			console.error(e);
 		} finally {
