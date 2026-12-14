@@ -11,6 +11,8 @@ export interface WeekRow {
 	status: WeekStatus;
 	submitted_at: string | null;
 	published_at: string | null;
+	/** Le gérant modifie cette semaine publiée : les autres voient la version publiée. */
+	gerant_editing?: boolean;
 }
 
 export interface WeekData {
@@ -36,15 +38,26 @@ export async function loadWeek(monday: string): Promise<WeekData> {
 			.lte('day', addDays(monday, 6))
 			.order('start_time', { ascending: true, nullsFirst: true }),
 		supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active').order('full_name'),
-		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at').eq('monday', monday)
+		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at, gerant_editing').eq('monday', monday)
 	]);
 	const err = s.error ?? p.error ?? w.error;
 	if (err) throw err;
-	return {
-		shifts: (s.data ?? []) as Shift[],
-		people: ((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) })),
-		weeks: (w.data ?? []) as WeekRow[]
-	};
+	const people = ((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) }));
+	const weeks = (w.data ?? []) as WeekRow[];
+	let shifts = (s.data ?? []) as Shift[];
+	// Responsable / assistant : pendant que le gérant modifie une semaine publiée, on montre
+	// la version publiée de ce point de vente (ses changements apparaîtront à sa validation).
+	const editing = new Set(weeks.filter((x) => x.gerant_editing).map((x) => x.site_id));
+	if (editing.size && auth.me?.role !== 'gerant') {
+		const home = new Map(people.map((x) => [x.id, x.home_site]));
+		const scope = (x: Shift) => x.site_id ?? home.get(x.person_id) ?? null;
+		const pub = await loadPublished(monday);
+		shifts = [
+			...shifts.filter((x) => !editing.has(scope(x) as number)),
+			...pub.filter((x) => editing.has(x.pub_site)).map(({ pub_site: _, ...x }) => x as Shift)
+		].sort((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? ''));
+	}
+	return { shifts, people, weeks };
 }
 
 /**
@@ -134,7 +147,9 @@ export function watchChanges(onChange: () => void): () => void {
 
 /** Libellé du statut ; une semaine déjà publiée puis modifiée est « à valider ». */
 export const statusLabel = (w: WeekRow | undefined) =>
-	w?.status === 'soumise' && w.published_at ? 'Modifiée, à valider' : STATUS_LABEL[w?.status ?? 'brouillon'];
+	w?.gerant_editing && auth.me?.role !== 'gerant'
+		? 'Publiée (le gérant la modifie)'
+		: w?.status === 'soumise' && w.published_at ? 'Modifiée, à valider' : STATUS_LABEL[w?.status ?? 'brouillon'];
 
 export const STATUS_LABEL: Record<WeekStatus, string> = {
 	brouillon: 'Brouillon',

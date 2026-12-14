@@ -97,6 +97,11 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.getByRole('button', { name: 'Publier', exact: true }).click();
 	await page.waitForTimeout(800);
 	check(await page.locator('.chip', { hasText: 'Gare' }).getByText('Publiée').isVisible(), 'Gérant : semaine de la Gare publiée');
+	// Ses modifications du Centre-ville (semaine déjà publiée) attendent sa validation.
+	check(await page.locator('.chip', { hasText: 'Centre-ville' }).getByText('Modifiée, à valider').isVisible(), 'Gérant : ses modifications d’une semaine publiée attendent sa validation');
+	await page.locator('.chip', { hasText: 'Centre-ville' }).getByRole('button', { name: 'Valider les modifications' }).click();
+	await page.getByRole('button', { name: 'Publier', exact: true }).click();
+	await page.waitForTimeout(800);
 	await page.screenshot({ path: `${OUT}/4-gerant-publie.png`, fullPage: true });
 	await page.context().close();
 }
@@ -260,7 +265,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.locator('#fe').fill('nu@example.com');
 	await page.locator('#fs').selectOption({ label: 'Université' });
 	await page.getByRole('button', { name: 'Enregistrer' }).click();
-	await page.getByText('Nouvel Univ').first().waitFor();
+	await page.locator('tr', { hasText: 'Nouvel Univ' }).getByRole('button', { name: 'Inviter' }).waitFor({ timeout: 10000 }).catch(() => {});
 	check(await page.locator('tr', { hasText: 'Nouvel Univ' }).getByRole('button', { name: 'Inviter' }).isVisible(), 'Assistant : ajoute un employé et peut l\'inviter');
 	await page.screenshot({ path: `${OUT}/14-assistant-equipe.png`, fullPage: true });
 	// Journal de bord
@@ -479,6 +484,20 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 
 // --- Revalidation : modification par l'assistant d'une semaine publiée
 {
+	// Le gérant valide d'abord ses propres modifications en attente (tests précédents).
+	{
+		const g0 = await as('G');
+		await g0.goto(`${APP}/tableau?semaine=${W}`);
+		await g0.getByRole('tab', { name: 'Centre-ville' }).click();
+		await g0.getByText('E1 Centre').waitFor();
+		const btn = g0.locator('.chip').getByRole('button', { name: 'Valider les modifications' });
+		if (await btn.count()) {
+			await btn.click();
+			await g0.locator('dialog[open]').getByRole('button', { name: 'Publier', exact: true }).click();
+			await g0.getByRole('status').waitFor();
+		}
+		await g0.context().close();
+	}
 	const a = await as('A');
 	await a.goto(`${APP}/tableau?semaine=${W}`);
 	await a.getByRole('tab', { name: 'Centre-ville' }).click();
@@ -536,6 +555,36 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check((await cellText(g, 'E1 Centre', 2)) === before, 'Refus : la journée revient à la version publiée');
 	check((await g.locator('.chip').innerText()).includes('Publiée'), 'Refus : la semaine est de nouveau publiée');
 	await g.context().close();
+}
+
+// --- Modifications du gérant : cachées à l'assistant jusqu'à la validation
+{
+	const g = await as('G');
+	await g.goto(`${APP}/tableau?semaine=${W}`);
+	await g.getByRole('tab', { name: 'Centre-ville' }).click();
+	await g.getByText('E1 Centre').waitFor();
+	const before = await cellText(g, 'E1 Centre', 3);
+	await g.getByRole('button', { name: 'E1 Centre, Jeu' }).click();
+	await g.locator('#ty0').selectOption('continu');
+	await g.getByRole('button', { name: 'Enregistrer' }).click();
+	await g.waitForTimeout(800);
+	const a = await as('A');
+	await a.goto(`${APP}/tableau?semaine=${W}`);
+	await a.getByRole('tab', { name: 'Centre-ville' }).click();
+	await a.getByText('Le gérant est en train de modifier').waitFor();
+	check((await cellText(a, 'E1 Centre', 3)).replace('+', '').trim() === before.replace('+', '').trim(), 'Assistant : ne voit pas les modifications du gérant avant validation');
+	check(await a.getByRole('button', { name: 'E1 Centre, Jeu' }).isDisabled(), 'Assistant : ne peut pas modifier pendant ce temps');
+	await a.screenshot({ path: `${OUT}/gerant-modifie.png`, fullPage: true });
+	await g.locator('.chip').getByRole('button', { name: 'Valider les modifications' }).click();
+	await g.locator('dialog[open]').getByRole('button', { name: 'Publier', exact: true }).click();
+	await g.getByRole('status').waitFor();
+	await g.context().close();
+	await a.reload();
+	await a.getByRole('tab', { name: 'Centre-ville' }).click();
+	await a.getByText('E1 Centre').waitFor();
+	await a.waitForTimeout(500);
+	check((await cellText(a, 'E1 Centre', 3)).includes('09:00'), 'Assistant : voit les modifications après validation');
+	await a.context().close();
 }
 
 // --- Annuler une publication faite par erreur

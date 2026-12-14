@@ -110,8 +110,11 @@
 
 	// Édition
 	let editing = $state<{ person: PersonRow; day: string } | null>(null);
+	// Responsable / assistant : semaine verrouillée pendant que le gérant la modifie.
+	const lockedSite = (site: number | null) => !isGerant && site != null && !!weekOf(site)?.gerant_editing;
 	function clickable(p: PersonRow, day: string) {
 		const list = of(p, day);
+		if (lockedSite(p.home_site) || list.some((s) => lockedSite(pubSite(p, s)))) return false;
 		return canWrite(me) && (list.some((s) => canEditShift(me, p, s)) || canPlace(me, p, list.filter((s) => !canEditShift(me, p, s))));
 	}
 
@@ -225,7 +228,10 @@
 <NotifyBanner />
 <WeekNav {monday} cycle={filter != null && !!auth.sites.find((s) => s.id === filter)?.show_cycle} />
 {#if filter != null && data?.shifts.some((s) => s.site_id != null && s.site_id !== filter && rows.some((p) => p.id === s.person_id))}
-	{#if anyChanged}
+	{#if !isGerant && statusSites.some((s) => weekOf(s.id)?.gerant_editing)}
+	<p class="note noprint">Le gérant est en train de modifier cette semaine pour {statusSites.filter((s) => weekOf(s.id)?.gerant_editing).map((s) => s.name).join(', ')} : vous voyez la version publiée, et vous verrez ses changements quand il les aura validés. En attendant, ce planning ne peut pas être modifié.</p>
+{/if}
+{#if anyChanged}
 	<p class="note noprint"><span class="legend-changed">Encadré orange</span> : journée modifiée depuis votre publication, en attente de votre validation (l'ancienne version est indiquée sous « Avant »).</p>
 {/if}
 <p class="note noprint"><span class="legend-other">En vert</span> : service dans un autre établissement que {auth.siteName(filter)}.</p>
@@ -265,7 +271,7 @@
 			{/if}
 			{#if isGerant && wasPublished(s.id) && !pending(s.id)}
 				<button onclick={() => ask('unpublish', s.id)}>Annuler la publication</button>
-			{:else if isMgr && canWrite(me) && st !== 'publiee'}
+			{:else if isMgr && canWrite(me) && st !== 'publiee' && !weekOf(s.id)?.gerant_editing}
 				<button class="p" onclick={() => ask('submit', s.id)}>{st === 'soumise' ? 'Soumettre à nouveau' : 'Soumettre au gérant'}</button>
 			{/if}
 		</div>
