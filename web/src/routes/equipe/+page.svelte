@@ -35,8 +35,14 @@
 	let info = $state('');
 	let showInactive = $state(false);
 	let status = $state<Map<string, TeamStatus>>(new Map());
-	const lastSeen = (iso: string) =>
-		new Date(iso).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' });
+	const parisDay = (d: Date) => d.toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });
+	const lastSeen = (iso: string) => {
+		const d = new Date(iso);
+		const time = d.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
+		if (parisDay(d) === parisDay(new Date())) return `aujourd'hui à ${time}`;
+		if (parisDay(d) === parisDay(new Date(Date.now() - 86_400_000))) return `hier à ${time}`;
+		return 'le ' + d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' });
+	};
 
 	async function load() {
 		loading = true;
@@ -248,7 +254,7 @@
 								{:else if p.auth_user_id}
 									{@const st = status.get(p.id)}
 									{#if st?.last_sign_in_at}
-										<span class="tag on nw">Connecté</span><br /><small class="note">dernière fois le {lastSeen(st.last_sign_in_at)}</small>
+										<span class="tag on nw">Connecté</span><br /><small class="note">dernière activité {lastSeen(st.last_sign_in_at)}</small>
 									{:else}
 										<span class="tag nw">Invité</span><br /><small class="note">pas encore connecté</small>
 									{/if}

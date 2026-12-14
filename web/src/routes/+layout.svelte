@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { configured } from '#lib/supabase.js';
+	import { configured, supabase } from '#lib/supabase.js';
 	import { push } from '#lib/push.svelte.js';
 	import type { LayoutProps } from './$types';
 	import { ROLE_LABEL } from '#lib/types.js';
@@ -13,6 +13,25 @@
 
 	auth.start();
 	push.start();
+
+	// Dernière activité, visible du gérant dans « Équipe et droits » (au plus toutes les 5 minutes).
+	let lastTouch = 0;
+	const touch = () => {
+		if (!auth.me || auth.viewing || document.visibilityState !== 'visible' || Date.now() - lastTouch < 5 * 60_000) return;
+		lastTouch = Date.now();
+		supabase.rpc('touch_seen').then(() => {}, () => {});
+	};
+	$effect(() => {
+		if (auth.me) touch();
+	});
+	$effect(() => {
+		document.addEventListener('visibilitychange', touch);
+		window.addEventListener('focus', touch);
+		return () => {
+			document.removeEventListener('visibilitychange', touch);
+			window.removeEventListener('focus', touch);
+		};
+	});
 
 	const PUBLIC = ['/connexion'];
 	// Écrans réservés : rôle(s) autorisé(s).
