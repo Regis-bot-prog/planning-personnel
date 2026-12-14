@@ -72,5 +72,5 @@ select t.as('G');
 select save_day(t.p('E4'), '2026-12-16', '[{"kind":"soir","start":"18:30","end":"23:00","site":3}]'::jsonb);
 reset role;
 select dispatch_notification_events();
-select t.ok(exists (select 1 from outbox where recipient_id = t.p('A')), 'Avis : l''assistant est prévenu d''une modification à Université');
+select t.ok(not exists (select 1 from outbox where recipient_id = t.p('A')), 'Avis : rien n''est envoyé tant que le gérant n''a pas validé sa modification');
 rollback;

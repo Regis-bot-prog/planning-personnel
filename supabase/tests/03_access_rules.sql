@@ -131,6 +131,8 @@ select t.ok((select actor_role = 'gerant' and action = 'update' from audit_log
              where entity = 'shift' and person_id = t.p('E2') order by id desc limit 1),
   'Historique : indique que le gérant a modifié le service');
 select t.throws($$update people set active = false where id = t.p('G')$$, 'Il reste toujours un gérant actif');
+select t.ok((select status = 'soumise' from weeks where site_id = 1 and monday = '2026-12-14'), 'Gérant : sa modification attend sa validation');
+select publish_week(1::smallint, '2026-12-14');
 reset role;
 select t.as('E1');
 select t.eq(t.count($$select * from shifts where person_id = t.p('E1')$$), 2,

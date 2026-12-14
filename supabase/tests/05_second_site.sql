@@ -28,6 +28,6 @@ select t.as('G');
 select save_day(t.p('E3'), '2026-12-18', '[{"kind":"midi","start":"11:30","end":"15:00","site":2}]'::jsonb);
 reset role;
 select dispatch_notification_events();
-select t.ok(exists (select 1 from outbox where recipient_id = t.p('R1')),
-  'Avis : le responsable du second point de vente est prévenu d''une modification');
+select t.ok(not exists (select 1 from outbox where recipient_id = t.p('R1')),
+  'Avis : rien n''est envoyé tant que le gérant n''a pas validé sa modification');
 rollback;
