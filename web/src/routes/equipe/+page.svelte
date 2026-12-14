@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { auth } from '#lib/auth.svelte.js';
 	import { normalizePhone } from '#lib/phone.js';
-	import { listPeople, renameSite, savePerson, setSiteCycle, teamAction, type PersonInput } from '#lib/team.js';
+	import { listPeople, renameSite, savePerson, setSiteCycle, teamAction, teamStatus, type PersonInput, type TeamStatus } from '#lib/team.js';
 	import { ROLE_LABEL, type Person, type Role, type Level } from '#lib/types.js';
 	import { mySites } from '#lib/rules.js';
 	import { goto } from '$app/navigation';
@@ -34,12 +34,17 @@
 	let error = $state('');
 	let info = $state('');
 	let showInactive = $state(false);
+	let status = $state<Map<string, TeamStatus>>(new Map());
+	const lastSeen = (iso: string) =>
+		new Date(iso).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' });
 
 	async function load() {
 		loading = true;
 		try {
 			people = await listPeople();
 			error = '';
+			// Le suivi est un plus : s'il échoue, la liste reste affichée.
+			status = await teamStatus().catch(() => new Map());
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -216,7 +221,14 @@
 							<td style="white-space:nowrap">{p.role === 'gerant' ? '' : `${p.weekly_base} h`}</td>
 							<td>
 								{#if !p.active}<span class="tag off">Retiré</span>
-								{:else if p.auth_user_id}<span class="tag">Invité</span>
+								{:else if p.auth_user_id}
+									{@const st = status.get(p.id)}
+									{#if st?.last_sign_in_at}
+										<span class="tag on nw">Connecté</span><br /><small class="note">dernière fois le {lastSeen(st.last_sign_in_at)}</small>
+									{:else}
+										<span class="tag nw">Invité</span><br /><small class="note">pas encore connecté</small>
+									{/if}
+									{#if st?.alerts}<br /><span class="tag on nw">Alertes activées</span>{/if}
 								{:else}<span class="tag">Pas encore invité</span>{/if}
 							</td>
 							<td style="white-space:nowrap">

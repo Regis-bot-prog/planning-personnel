@@ -14,3 +14,12 @@ grant usage on schema public to anon, authenticated;
 -- Rôle de connexion utilisé par PostgREST pour l'essai local (scripts/local-stack).
 create role authenticator login noinherit;
 grant anon, authenticated to authenticator;
+-- Table des comptes de connexion (seulement les colonnes utilisées par l'application).
+create table auth.users (
+  id uuid primary key,
+  email text,
+  phone text,
+  email_confirmed_at timestamptz,
+  phone_confirmed_at timestamptz,
+  last_sign_in_at timestamptz
+);

@@ -20,6 +20,9 @@ for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f"; done
 "${PSQL[@]}" -f "$ROOT/supabase/tests/02_seed.sql"
 # Assistant de direction (Centre-ville + Université) pour le parcours e2e.
 "${PSQL[@]}" -c "insert into public.people (id, auth_user_id, full_name, role, home_site, managed_sites, weekly_base) values ('10000000-0000-0000-0000-000000000015','a0000000-0000-0000-0000-000000000015','Assistant Dir','assistant',1,'{1,3}',35)"
+# Suivi des invitations : E1 s'est déjà connecté et a activé les alertes.
+"${PSQL[@]}" -c "insert into auth.users (id, last_sign_in_at) values ('a0000000-0000-0000-0000-000000000011', '2026-12-13 18:30+01')"
+"${PSQL[@]}" -c "insert into public.push_subscriptions (person_id, endpoint, p256dh, auth) values ('10000000-0000-0000-0000-000000000011', 'https://example.invalid/e1', 'x', 'x')"
 # Heures sup. : E1 fait 40 h (base 35) la semaine du 8 février 2027.
 "${PSQL[@]}" -c "insert into public.shifts (person_id, day, slot, kind, start_time, end_time, site_id) select '10000000-0000-0000-0000-000000000011', d::date, 1, 'continu', '09:00', '17:00', 1 from generate_series('2027-02-08'::date, '2027-02-12', '1 day') d"
 cat > "$STATE/pgrst.conf" <<CONF

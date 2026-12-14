@@ -174,6 +174,12 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.goto(`${APP}/equipe`);
 	await page.getByText('E4 Univ').waitFor();
 	check(await page.getByText('e1@example.com').isVisible(), 'Équipe : le gérant voit les coordonnées');
+	const e1row = page.locator('tr', { hasText: 'e1@example.com' });
+	await e1row.getByText('Connecté', { exact: true }).waitFor();
+	check(await e1row.getByText('dernière fois le 13 déc.').isVisible(), 'Équipe : dernière connexion affichée');
+	check(await e1row.getByText('Alertes activées').isVisible(), 'Équipe : alertes activées affichées');
+	check(await page.locator('tr', { hasText: 'E4 Univ' }).getByText('pas encore connecté').isVisible(), 'Équipe : invité pas encore connecté');
+	await page.screenshot({ path: `${OUT}/equipe-suivi.png`, fullPage: true });
 	await page.getByRole('button', { name: 'Ajouter une personne' }).click();
 	await page.locator('#fn').fill('Zoé L’Hôte & Fils');
 	await page.locator('#fe').fill('zoe@example.com');

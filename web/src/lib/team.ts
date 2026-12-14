@@ -60,3 +60,12 @@ export async function setSiteCycle(id: number, show_cycle: boolean) {
 	const { error } = await supabase.from('sites').update({ show_cycle }).eq('id', id);
 	if (error) throw error;
 }
+
+export type TeamStatus = { person_id: string; last_sign_in_at: string | null; alerts: boolean };
+
+/** Suivi des invitations : dernière connexion et alertes activées (gérant et assistant). */
+export async function teamStatus(): Promise<Map<string, TeamStatus>> {
+	const { data, error } = await supabase.rpc('team_status');
+	if (error) throw error;
+	return new Map((data as TeamStatus[]).map((s) => [s.person_id, s]));
+}
