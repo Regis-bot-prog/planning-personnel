@@ -10,7 +10,9 @@
 		hidden = true;
 		localStorage.setItem(KEY, String(Date.now() + WEEK));
 	};
-	const shown = ['default', 'ios-install', 'android-browser', 'denied'];
+	// « Bloquées » : seulement sur téléphone (sur ordinateur, les alertes du téléphone suffisent).
+	const phone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+	const shown = ['default', 'ios-install', 'android-browser', ...(phone ? ['denied'] : [])];
 </script>
 
 {#if !hidden && !auth.viewing && shown.includes(push.status)}
