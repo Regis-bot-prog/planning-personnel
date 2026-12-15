@@ -68,7 +68,7 @@
 		</div>
 	{/each}
 	<p class="tot">
-		Total de la semaine : <b>{formatHours(totals.all)}</b>{#if auth.me?.role !== 'gerant'} sur une base de {formatHours(base)}{/if}
+		Total de la semaine : <b>{formatHours(totals.all)}</b>{#if auth.me?.role !== 'gerant'}{' '}sur une base de {formatHours(base)}{/if}
 		{#if auth.me?.role !== 'gerant' && totals.overtime > 0}· <b class="ot">{formatHours(totals.overtime)} d'heures supplémentaires</b>{/if}
 	</p>
 {:else if !error}
