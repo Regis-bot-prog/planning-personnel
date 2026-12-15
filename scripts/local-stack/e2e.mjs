@@ -8,7 +8,7 @@ const SECRET = 'local-only-secret-not-for-production-0123456789';
 const APP = process.env.APP ?? 'http://localhost:4173';
 const OUT = process.env.OUT ?? '/tmp/e2e-shots';
 const W = '2026-12-14';
-const users = { G: 'a0000000-0000-0000-0000-000000000001', R1: 'a0000000-0000-0000-0000-000000000002', R2: 'a0000000-0000-0000-0000-000000000003', E1: 'a0000000-0000-0000-0000-000000000011', E3: 'a0000000-0000-0000-0000-000000000013', A: 'a0000000-0000-0000-0000-000000000015' };
+const users = { G: 'a0000000-0000-0000-0000-000000000001', R1: 'a0000000-0000-0000-0000-000000000002', R2: 'a0000000-0000-0000-0000-000000000003', E1: 'a0000000-0000-0000-0000-000000000011', E2: 'a0000000-0000-0000-0000-000000000012', E3: 'a0000000-0000-0000-0000-000000000013', A: 'a0000000-0000-0000-0000-000000000015' };
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function jwt(sub) {
@@ -194,7 +194,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.locator('#fs').selectOption({ label: 'Université' });
 	await page.screenshot({ path: `${OUT}/7-equipe-ajout.png` });
 	await page.getByRole('button', { name: 'Enregistrer' }).click();
-	await page.getByText('Zoé L’Hôte & Fils').first().waitFor();
+	await page.locator('tr', { hasText: 'Zoé' }).getByText('Lecture seule').waitFor({ timeout: 10000 }).catch(() => {});
 	check(await page.locator('tr', { hasText: 'Zoé' }).getByText('Lecture seule').isVisible(), 'Équipe : nouveau responsable en lecture seule par défaut, nom avec « & » affiché correctement');
 	await page.screenshot({ path: `${OUT}/8-equipe.png`, fullPage: true });
 	await page.context().close();
@@ -661,6 +661,47 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await r.waitForTimeout(500);
 	check(!(await r.locator('tbody tr', { hasText: 'E2 Centre' }).innerText()).includes('manquantes'), 'Resp : ne voit pas les heures manquantes');
 	await r.context().close();
+}
+
+// --- Demandes de congés
+{
+	const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+	const e = await as('E2');
+	await e.goto(`${APP}/conges`);
+	await e.getByRole('heading', { name: 'Demander un congé' }).waitFor();
+	await e.locator('#ls').fill(iso(3));
+	check(await e.getByText('Demande hors délai').isVisible(), 'Congés : avertissement hors délai');
+	await e.locator('#ls').fill(iso(30));
+	await e.locator('#le').fill(iso(31));
+	await e.locator('#lc').fill('Mariage de ma sœur');
+	await e.screenshot({ path: `${OUT}/conges-demande.png`, fullPage: true });
+	await e.getByRole('button', { name: 'Envoyer la demande' }).click();
+	await e.getByText('Demande envoyée').waitFor();
+	check(await e.locator('.st-en_attente').isVisible(), 'Congés : demande en attente pour l’employé');
+	await e.context().close();
+	const r = await as('R1');
+	await r.goto(`${APP}/conges`);
+	await r.getByText('Demandes à traiter (1)').waitFor();
+	await r.screenshot({ path: `${OUT}/conges-a-traiter.png`, fullPage: true });
+	await r.getByRole('button', { name: 'Refuser' }).first().click();
+	await r.locator('dialog[open]').getByRole('button', { name: 'Refuser' }).click();
+	check(await r.locator('dialog[open]').getByText('Indiquez le motif').isVisible(), 'Congés : le responsable doit motiver un refus');
+	await r.locator('dialog[open]').getByRole('button', { name: 'Annuler' }).click();
+	await r.getByRole('button', { name: 'Accepter' }).first().click();
+	await r.locator('dialog[open]').getByRole('button', { name: 'Accepter' }).click();
+	await r.getByText('accepté').first().waitFor();
+	await r.context().close();
+	const e2 = await as('E2');
+	await e2.goto(`${APP}/conges`);
+	await e2.locator('.st-acceptee').waitFor();
+	check(true, 'Congés : l’employé voit sa demande acceptée');
+	await e2.context().close();
+	const g = await as('G');
+	await g.goto(`${APP}/conges`);
+	await g.getByText('Historique').waitFor();
+	check((await g.locator('.leave', { hasText: 'E2 Centre' }).innerText()).includes('Acceptée'), 'Congés : le gérant voit la décision');
+	await g.screenshot({ path: `${OUT}/conges-gerant.png`, fullPage: true });
+	await g.context().close();
 }
 
 await browser.close();

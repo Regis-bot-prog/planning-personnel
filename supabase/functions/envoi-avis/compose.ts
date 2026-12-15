@@ -1,5 +1,5 @@
 // Composition du message regroupé (sans dépendance, testée dans compose_test.ts).
-export type Ev = { id: number; kind: 'publication' | 'modification' | 'soumission'; person_id: string | null; site_ids: number[]; monday: string; pending?: boolean };
+export type Ev = { id: number; kind: 'publication' | 'modification' | 'soumission' | 'conge'; person_id: string | null; site_ids: number[]; monday: string; pending?: boolean; title?: string | null; message?: string | null };
 export type Person = { id: string; full_name: string; email: string | null; phone: string | null; sms_consent_at: string | null; role: string; home_site: number | null };
 
 const frDate = (iso: string) =>
@@ -10,6 +10,15 @@ export function compose(recipient: Person, events: Ev[], people: Map<string, Per
   const lines = new Set<string>();
   let firstWeek = events[0].monday;
   let own = false;
+  // Congés : message déjà rédigé par la base.
+  const conges = events.filter((e) => e.kind === 'conge');
+  if (conges.length) {
+    const title = conges.length === 1 ? (conges[0].title ?? 'Congés') : 'Demandes de congés';
+    const rest = events.filter((e) => e.kind !== 'conge');
+    const other = rest.length ? compose(recipient, rest, people, sites, siteUrl) : null;
+    const body = [...conges.map((e) => e.message ?? ''), ...(other ? [other.body] : [])].filter(Boolean).join('\n');
+    return { title: other ? 'Planning et congés' : title, body, url: `${siteUrl}/conges` };
+  }
   for (const e of [...events].sort((a, b) => a.monday.localeCompare(b.monday))) {
     const week = `semaine du ${frDate(e.monday)}`;
     if (e.person_id === recipient.id) {

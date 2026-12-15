@@ -31,3 +31,10 @@ Deno.test('gérant : nom de l’employé et soumission', () => {
   assertStringIncludes(m.body, 'Gare : semaine du 21 décembre soumise');
   assertStringIncludes(m.url, '/tableau?semaine=2026-12-14');
 });
+
+Deno.test('congé : message rédigé par la base, lien vers les congés', () => {
+  const m = compose(people.get('e1')!, [{ id: 9, kind: 'conge', person_id: 'e1', site_ids: [], monday: '2026-12-14', title: 'Congé accepté', message: 'Votre demande de congé le lundi 14 décembre est acceptée.' }], people, sites, 'https://planning.test');
+  assertEquals(m.title, 'Congé accepté');
+  assertEquals(m.body, 'Votre demande de congé le lundi 14 décembre est acceptée.');
+  assertEquals(m.url, 'https://planning.test/conges');
+});

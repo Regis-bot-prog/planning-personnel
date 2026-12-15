@@ -1,0 +1,27 @@
+\echo '--- Demandes de congés'
+begin;
+select t.as('E2');
+select t.throws($$select request_leave(current_date + 3, current_date + 4, null)$$, 'Hors délai sans commentaire : refusé');
+select t.lives($$select request_leave(current_date + 3, current_date + 3, 'Échange avec Paul')$$, 'Hors délai avec commentaire : accepté');
+select t.lives($$select request_leave(current_date + 30, current_date + 32, null)$$, 'Demande dans les délais');
+select t.throws($$select request_leave(current_date + 31, current_date + 31, null)$$, 'Pas deux demandes sur les mêmes dates');
+select t.eq(t.count($$select * from list_leaves()$$), 2, 'Employé : voit ses demandes');
+select t.ok((select bool_and(not can_decide) from list_leaves()), 'Employé : ne décide pas');
+reset role;
+select t.ok((select late from leave_requests where person_id = t.p('E2') and start_day = current_date + 3), 'Marquée hors délai');
+select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('G')), 'Gérant prévenu de la demande');
+select t.as('E1');
+select t.eq(t.count($$select * from list_leaves()$$), 0, 'Un collègue ne voit pas la demande');
+select t.as('R1');
+select t.eq(t.count($$select * from list_leaves() where can_decide$$), 2, 'Resp : peut décider pour son employé');
+select t.throws($$select decide_leave((select id from leave_requests where start_day = current_date + 3), false, '')$$, 'Resp : refus sans motif impossible');
+select t.lives($$select decide_leave((select id from leave_requests where start_day = current_date + 3), false, 'Trop de monde absent')$$, 'Resp : refuse avec motif');
+select t.lives($$select decide_leave((select id from leave_requests where start_day = current_date + 30), true, null)$$, 'Resp : accepte');
+reset role;
+select t.eq(t.sys_count($$select * from shifts where person_id = t.p('E2') and kind = 'conge' and day between current_date + 30 and current_date + 32$$), 3, 'Congé posé sur les 3 jours');
+select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('G') and e.message like '%Trop de monde absent%'), 'Gérant reçoit le motif du refus');
+select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('E2') and e.title = 'Congé accepté'), 'Employé prévenu de l''acceptation');
+select t.as('E2');
+select t.throws($$select cancel_leave((select id from leave_requests where start_day = current_date + 30))$$, 'Annulation impossible après décision');
+reset role;
+rollback;

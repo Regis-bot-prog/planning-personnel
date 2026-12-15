@@ -77,9 +77,10 @@
 		!auth.me
 			? []
 			: auth.me.role === 'employe'
-				? [{ href: '/semaine', label: 'Mon planning' }]
+				? [{ href: '/semaine', label: 'Mon planning' }, { href: '/conges', label: 'Congés' }]
 				: [
 						{ href: '/tableau', label: 'Planning' },
+						{ href: '/conges', label: 'Congés' },
 						...(auth.me.role === 'gerant' || auth.me.role === 'assistant'
 							? [{ href: '/equipe', label: 'Équipe et droits' }, { href: '/journal', label: 'Journal de bord' }]
 							: []),

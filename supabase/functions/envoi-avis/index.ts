@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
 
   const ids = ready.map((r: { recipient_id: string }) => r.recipient_id);
   const [{ data: rows }, { data: ppl }, { data: st }, { data: subs }] = await Promise.all([
-    db.from('outbox').select('id, recipient_id, event:notification_events(id, kind, person_id, site_ids, monday, pending)').in('recipient_id', ids).is('sent_at', null),
+    db.from('outbox').select('id, recipient_id, event:notification_events(id, kind, person_id, site_ids, monday, pending, title, message)').in('recipient_id', ids).is('sent_at', null),
     db.from('people').select('id, full_name, email, phone, sms_consent_at, role, home_site'),
     db.from('sites').select('id, name'),
     db.from('push_subscriptions').select('id, person_id, endpoint, p256dh, auth').in('person_id', ids)
