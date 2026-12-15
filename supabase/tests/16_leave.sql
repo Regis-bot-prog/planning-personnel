@@ -27,3 +27,19 @@ select t.as('E2');
 select t.throws($$select cancel_leave((select id from leave_requests where start_day = current_date + 30))$$, 'Annulation impossible après décision');
 reset role;
 rollback;
+
+\echo '--- Congés : dates déjà demandées par un collègue'
+begin;
+select t.as('E2');
+select t.lives($$select request_leave(current_date + 40, current_date + 42, null)$$, 'E2 demande du +40 au +42');
+select t.as('E1');
+select t.throws($$select request_leave(current_date + 42, current_date + 44, null)$$, 'Collègue du même point de vente : chevauchement refusé');
+select t.lives($$select request_leave(current_date + 43, current_date + 44, null)$$, 'Collègue : jours libres acceptés');
+select t.as('E4');
+select t.lives($$select request_leave(current_date + 40, current_date + 41, null)$$, 'Autre point de vente : pas bloqué');
+select t.as('E2');
+select t.lives($$select cancel_leave((select id from leave_requests where person_id = t.p('E2') and start_day = current_date + 40))$$, 'E2 annule');
+select t.as('E1');
+select t.lives($$select request_leave(current_date + 40, current_date + 41, null)$$, 'Demande annulée : ne bloque plus');
+reset role;
+rollback;

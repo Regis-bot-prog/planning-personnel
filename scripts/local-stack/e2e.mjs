@@ -711,6 +711,16 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check(await g.locator('.leave', { hasText: 'E2 Centre' }).filter({ hasText: 'Acceptée' }).count() === 1, 'Congés : le gérant voit la décision');
 	await g.screenshot({ path: `${OUT}/conges-gerant.png`, fullPage: true });
 	await g.context().close();
+	const e1 = await as('E1', 420);
+	await e1.goto(`${APP}/conges`);
+	await e1.getByRole('heading', { name: 'Demander un congé' }).waitFor();
+	await e1.locator('#ls').fill(iso(31));
+	await e1.locator('#le').fill(iso(32));
+	await e1.getByRole('button', { name: 'Envoyer la demande' }).click();
+	await e1.getByText('Dates déjà demandées par un collègue').first().waitFor();
+	check(true, 'Congés : dates déjà demandées par un collègue');
+	await e1.screenshot({ path: `${OUT}/conges-deja-demandees.png`, fullPage: true });
+	await e1.context().close();
 }
 
 await browser.close();
