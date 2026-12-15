@@ -739,6 +739,28 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await e1.context().close();
 }
 
+// --- Congé sur toute la semaine en une fois, compté 5 jours au récap (base 35 h)
+{
+	const g = await as('G');
+	await g.goto(`${APP}/tableau?semaine=2027-03-01`);
+	await g.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await g.getByRole('button', { name: 'E1 Centre, Lun' }).click();
+	await g.locator('dialog[open]').getByRole('button', { name: 'Congé toute la semaine' }).click();
+	await g.screenshot({ path: `${OUT}/conge-semaine-confirm.png` });
+	await g.locator('dialog[open]').getByRole('button', { name: 'Oui, toute la semaine' }).click();
+	await g.locator('dialog[open]').waitFor({ state: 'detached' }).catch(() => {});
+	const row = g.locator('tbody tr', { hasText: 'E1 Centre' });
+	await row.locator('.t-conge').nth(6).waitFor();
+	check((await row.locator('.t-conge').count()) === 7, 'Congé posé sur les 7 jours en une fois');
+	await g.goto(`${APP}/heures?mois=2027-03`);
+	const r = g.locator('tbody tr', { hasText: 'E1 Centre' });
+	await r.waitFor();
+	const txt = (await r.innerText()).replace(/\u00a0/g, ' ');
+	check(txt.includes('semaine complète (5 j)'), 'Récap : semaine complète de congé = 5 jours pour 35 h (' + txt.replace(/\n/g, ' / ') + ')');
+	await g.screenshot({ path: `${OUT}/recap-semaine-conge.png`, fullPage: true });
+	await g.context().close();
+}
+
 await browser.close();
 console.log(failures ? `== ${failures} échec(s)` : '== tout est passé');
 process.exit(failures ? 1 : 0);

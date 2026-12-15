@@ -152,6 +152,15 @@
 		});
 	}
 
+	// Congé sur toute la semaine (lundi → dimanche) en une fois.
+	const canConge = $derived(kindOptions.includes('conge'));
+	let confirmWeek = $state(false);
+	async function wholeWeekConge() {
+		confirmWeek = false;
+		copyTo = [...otherDays];
+		await save([{ kind: 'conge', start: '', end: '', site: null }], true);
+	}
+
 	function submit(e: SubmitEvent) {
 		e.preventDefault();
 		let list: DraftShift[] = blocks
@@ -194,6 +203,19 @@
 					<small>Ouvrez maintenant le jour d'un autre employé (ou un autre jour) et touchez « Coller ».</small>
 				{/if}
 			</div>
+			{#if canConge}
+				<div class="wk">
+					{#if confirmWeek}
+						<p style="margin:0 0 8px">Mettre {person.full_name} en congé du {dayLabel(week[0])} au {dayLabel(week[6])} ? Les services prévus ces jours-là seront remplacés.</p>
+						<div class="acts" style="margin:0">
+							<button type="button" onclick={() => (confirmWeek = false)}>Non</button>
+							<button type="button" class="p" disabled={busy} onclick={wholeWeekConge}>Oui, toute la semaine</button>
+						</div>
+					{:else}
+						<button type="button" onclick={() => (confirmWeek = true)}>Congé toute la semaine</button>
+					{/if}
+				</div>
+			{/if}
 			{#each blocks as b, i (i)}
 				<div class="blk">
 					<label class="f" for="ty{i}">Service {readonly.length + i + 1}</label>

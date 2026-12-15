@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { workDays } from '#lib/overtime.js';
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
 	import { statusLabel, copyWeek, loadWeek, loadPublished, rejectChanges, setWeekCycle, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
@@ -72,12 +73,12 @@
 	// Gérant seul : heures manquantes sur la semaine quand il y a une absence ou une maladie.
 	// Un jour de congé est payé : il compte comme travaillé (base ÷ jours travaillés).
 	// Règle de Régis : jusqu'à 12 h = 3 jours, jusqu'à 15 h = 4 jours, au-delà 5 jours.
-	const workDays = (base: number) => (base <= 12 ? 3 : base <= 15 ? 4 : 5);
 	const missingOf = (p: PersonRow) => {
 		const mine = shifts.filter((s) => s.person_id === p.id);
 		if (!isGerant || p.role === 'gerant' || !mine.some((s) => s.kind === 'absence' || s.kind === 'maladie')) return 0;
 		const conges = new Set(mine.filter((s) => s.kind === 'conge').map((s) => s.day)).size;
-		const paid = (conges * p.weekly_base) / workDays(p.weekly_base);
+		const wd = workDays(p.weekly_base);
+		const paid = (Math.min(conges, wd) * p.weekly_base) / wd; // une semaine complète de congé = la base
 		return Math.max(0, Math.round((p.weekly_base - totalsOf(p).all - paid) * 100) / 100);
 	};
 	// Total cumulé des employés affichés (hors gérant), visible du gérant seulement.

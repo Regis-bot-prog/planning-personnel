@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayList, monthColumns, monthOvertime, monthRecap, monthWeeks, shiftMonth, monthLabel } from './overtime.js';
+import { dayList, monthColumns, workDays, monthOvertime, monthRecap, monthWeeks, shiftMonth, monthLabel } from './overtime.js';
 import type { PersonRow, Shift } from './rules.js';
 
 describe('monthWeeks', () => {
@@ -67,5 +67,32 @@ describe('récap de paie', () => {
 		expect(dayList(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2026-12-03'])).toBe('3, 28 au 31');
 		expect(dayList(['2027-01-01', '2027-01-02'])).toBe('1er, 2');
 		expect(dayList([])).toBe('');
+	});
+});
+
+describe('semaine complète de congé', () => {
+	const p = (id: string, base: number): PersonRow => ({ id, full_name: id, role: 'employe', home_site: 1, weekly_base: base, active: true });
+	const day = (person_id: string, d: string): Shift =>
+		({ id: d, person_id, day: d, slot: 1, kind: 'conge', start_time: null, end_time: null, site_id: 1 }) as unknown as Shift;
+	const week = (m: string) => Array.from({ length: 7 }, (_, i) => { const d = new Date(m + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); });
+	it('règle des jours travaillés', () => {
+		expect([workDays(12), workDays(15), workDays(24), workDays(35)]).toEqual([3, 4, 5, 5]);
+	});
+	it('une semaine complète compte 3, 4 ou 5 jours selon la base', () => {
+		const shifts = ['a', 'b', 'c'].flatMap((id) => week('2026-12-07').map((d) => day(id, d)));
+		const rows = monthRecap('2026-12', [p('a', 12), p('b', 15), p('c', 35)], shifts);
+		expect(rows.map((r) => r.congeCount)).toEqual([3, 4, 5]);
+		expect(rows[0].days.conge).toHaveLength(7);
+	});
+	it('semaine à cheval : au prorata, total exact', () => {
+		const shifts = ['a', 'c'].flatMap((id) => week('2026-12-28').map((d) => day(id, d)));
+		const dec = monthRecap('2026-12', [p('a', 12), p('c', 35)], shifts);
+		const jan = monthRecap('2027-01', [p('a', 12), p('c', 35)], shifts);
+		expect(dec.map((r) => r.congeCount)).toEqual([1.5, 3]);
+		expect(jan.map((r) => r.congeCount)).toEqual([1.5, 2]);
+	});
+	it('quelques jours seulement : au jour près', () => {
+		const [r] = monthRecap('2026-12', [p('a', 12)], week('2026-12-07').slice(0, 2).map((d) => day('a', d)));
+		expect(r.congeCount).toBe(2);
 	});
 });

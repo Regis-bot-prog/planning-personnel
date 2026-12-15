@@ -44,7 +44,11 @@
 	const rows = $derived(site == null ? all : all.filter((r) => attachedTo(r.person, site)));
 	const weekSum = (i: number) => rows.reduce((t, r) => t + (r.weeks[i]?.counted ? r.weeks[i].overtime : 0), 0);
 	const grand = $derived(rows.reduce((t, r) => t + r.overtime, 0));
-	const daySum = (k: DayKind) => rows.reduce((t, r) => t + r.days[k].length, 0);
+	const countOf = (r: { days: Record<DayKind, string[]>; congeCount: number }, k: DayKind) => (k === 'conge' ? r.congeCount : r.days[k].length);
+	const daySum = (k: DayKind) => rows.reduce((t, r) => t + countOf(r, k), 0);
+	const jours = (n: number) => `${String(n).replace('.', ',')} j`;
+	const weekDaysText = (w: RecapWeek, k: DayKind) =>
+		k === 'conge' && w.fullWeek ? `Congé semaine complète (${jours(w.congeCount)})` : `${KIND_SHORT[k]} ${dayList(w.days[k])}`;
 
 	const KIND_LABEL: Record<DayKind, string> = { conge: 'Congés', absence: 'Absences', maladie: 'Maladie' };
 	const KIND_SHORT: Record<DayKind, string> = { conge: 'Congé', absence: 'Absence', maladie: 'Maladie' };
@@ -74,12 +78,11 @@
 	const sitesOf = (p: PersonRow) => [p.home_site, p.second_site].filter((x) => x != null).map((x) => auth.siteName(x!)).join(' + ');
 	const weekHead = (m: string) => `${dayMonth(m)} au ${dayMonth(addDays(m, 6))}`;
 	const otText = (w: RecapWeek) => (w.overtime > 0 ? '+' + formatHours(w.overtime) + (w.counted ? '' : ` (payé en ${nextMonthName})`) : '–');
-	const nDays = (d: string[]) => (d.length ? `${d.length} j` : '–');
 	const go = (n: number) => goto(`?mois=${shiftMonth(month, n)}`);
 
 	function pdfWeek(w: RecapWeek) {
 		const lines = [otText(w)];
-		for (const k of DAY_KINDS) if (w.days[k].length) lines.push(`${KIND_SHORT[k]} ${dayList(w.days[k])}`);
+		for (const k of DAY_KINDS) if (w.days[k].length) lines.push(weekDaysText(w, k));
 		return lines.join('\n');
 	}
 
@@ -100,13 +103,13 @@
 				const line = [`${r.person.full_name}\n${sitesOf(r.person)} · base ${formatHours(r.person.weekly_base)}`];
 				if (has('weeks')) line.push(...r.weeks.map(pdfWeek));
 				if (has('overtime')) line.push(formatHours(r.overtime));
-				for (const k of DAY_KINDS) if (has(k)) line.push(r.days[k].length ? `${r.days[k].length} j\n${dayList(r.days[k])}` : '–');
+				for (const k of DAY_KINDS) if (has(k)) line.push(r.days[k].length ? `${jours(countOf(r, k))}\n${dayList(r.days[k])}` : '–');
 				return line;
 			});
 			const foot = ['Total'];
 			if (has('weeks')) foot.push(...mondays.map((_, i) => formatHours(weekSum(i))));
 			if (has('overtime')) foot.push(formatHours(grand));
-			for (const k of DAY_KINDS) if (has(k)) foot.push(`${daySum(k)} j`);
+			for (const k of DAY_KINDS) if (has(k)) foot.push(jours(daySum(k)));
 			const blob = await tablePdf(
 				`Récap du mois · ${monthLabel(month)}`,
 				`${site != null ? auth.siteName(site) : 'Tous les points de vente'} · d'après le planning · heures sup. : semaines terminées dans le mois · congés, absences, maladie : jours du mois`,
@@ -145,7 +148,8 @@
 <p class="note">
 	Heures sup. = heures prévues au planning au-delà de la base hebdomadaire, semaine par semaine.
 	Une semaine compte dans le mois où elle se termine (son dimanche) : une semaine à cheval est payée le mois suivant.
-	Congés, absences et maladie sont comptés au jour près dans le mois (jours posés au planning).
+	Congés, absences et maladie sont comptés au jour près dans le mois. Une semaine complète de congé compte 3, 4 ou 5 jours
+	selon la base (12 h, 15 h, au-delà) ; à cheval sur deux mois, elle est répartie au prorata des jours de chaque mois.
 </p>
 
 <fieldset class="cols noprint">
@@ -184,14 +188,14 @@
 									{#if w.overtime > 0}<b class="ot">+{formatHours(w.overtime)}</b>{#if !w.counted}<br /><small>payé en {nextMonthName}</small>{/if}{:else}<span style="color:var(--mute)">–</span>{/if}
 									{#if w.worked > 0}<br /><small style="color:var(--mute)">{formatHours(w.worked)} prévues</small>{/if}
 									{#each DAY_KINDS as k (k)}
-										{#if w.days[k].length}<br /><small class="t-{k} dk">{KIND_SHORT[k]} {dayList(w.days[k])}</small>{/if}
+										{#if w.days[k].length}<br /><small class="t-{k} dk">{weekDaysText(w, k)}</small>{/if}
 									{/each}
 								</td>
 							{/each}
 							<td><b class:ot={r.overtime > 0}>{formatHours(r.overtime)}</b></td>
 							{#each DAY_KINDS as k (k)}
 								<td>
-									{#if r.days[k].length}<b>{nDays(r.days[k])}</b><br /><small>{dayList(r.days[k])}</small>{:else}<span style="color:var(--mute)">–</span>{/if}
+									{#if r.days[k].length}<b>{jours(countOf(r, k))}</b><br /><small>{dayList(r.days[k])}</small>{:else}<span style="color:var(--mute)">–</span>{/if}
 								</td>
 							{/each}
 						</tr>
@@ -202,7 +206,7 @@
 						<th>Total</th>
 						{#each mondays as m, i (m)}<th>{formatHours(weekSum(i))}</th>{/each}
 						<th>{formatHours(grand)}</th>
-						{#each DAY_KINDS as k (k)}<th>{daySum(k)} j</th>{/each}
+						{#each DAY_KINDS as k (k)}<th>{jours(daySum(k))}</th>{/each}
 					</tr>
 				</tfoot>
 			</table>

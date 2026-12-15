@@ -72,8 +72,17 @@ export function monthColumns(month: string): string[] {
 	return out;
 }
 
+/** Jours travaillés par semaine selon la base (règle de Régis) : ≤ 12 h = 3, ≤ 15 h = 4, au-delà 5. */
+export const workDays = (base: number) => (base <= 12 ? 3 : base <= 15 ? 4 : 5);
+
+const half = (n: number) => Math.round(n * 2) / 2;
+
 export interface RecapWeek {
 	monday: string;
+	/** Congé posé sur les 7 jours : la semaine compte pour workDays(base) jours. */
+	fullWeek: boolean;
+	/** Jours de congé comptés ce mois-ci pour cette semaine. */
+	congeCount: number;
 	/** La semaine se termine dans le mois : ses heures sup. comptent ce mois-ci. */
 	counted: boolean;
 	worked: number;
@@ -87,6 +96,7 @@ export interface RecapRow {
 	weeks: RecapWeek[];
 	overtime: number;
 	days: Record<DayKind, string[]>;
+	congeCount: number;
 }
 
 const noDays = (): Record<DayKind, string[]> => ({ conge: [], absence: [], maladie: [] });
@@ -109,12 +119,23 @@ export function monthRecap(month: string, people: PersonRow[], shifts: Shift[]):
 					if ((DAY_KINDS as string[]).includes(s.kind) && s.day.slice(0, 7) === month && !days[s.kind as DayKind].includes(s.day))
 						days[s.kind as DayKind].push(s.day);
 				for (const k of DAY_KINDS) days[k].sort();
-				return { monday, counted: end.slice(0, 7) === month, worked: t.all, overtime: t.all > 0 ? t.overtime : 0, days };
+				// Semaine complète de congé : workDays(base) jours. À cheval sur deux mois, au prorata
+				// des jours de chaque mois (arrondi à la demi-journée, le total restant exact).
+				const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+				const fullWeek = week.every((d) => inWeek.some((s) => s.day === d && s.kind === 'conge'));
+				let congeCount = days.conge.length;
+				if (fullWeek) {
+					const wd = workDays(p.weekly_base);
+					const firstMonth = week[0].slice(0, 7);
+					const firstShare = half((wd * week.filter((d) => d.slice(0, 7) === firstMonth).length) / 7);
+					congeCount = firstMonth === month ? firstShare : wd - firstShare;
+				}
+				return { monday, fullWeek, congeCount, counted: end.slice(0, 7) === month, worked: t.all, overtime: t.all > 0 ? t.overtime : 0, days };
 			});
 			const days = noDays();
 			for (const w of weeks) for (const k of DAY_KINDS) days[k].push(...w.days[k]);
 			const overtime = weeks.reduce((a, w) => a + (w.counted ? w.overtime : 0), 0);
-			return { person: p, weeks, overtime, days };
+			return { person: p, weeks, overtime, days, congeCount: weeks.reduce((a, w) => a + w.congeCount, 0) };
 		})
 		.filter((r) => r.person.active || r.weeks.some((w) => w.worked > 0) || DAY_KINDS.some((k) => r.days[k].length));
 }
