@@ -114,7 +114,9 @@
 			if (has('overtime')) head.push('Heures sup. du mois');
 			for (const k of DAY_KINDS) if (has(k)) head.push(KIND_LABEL[k]);
 			const body = rows.map((r: RecapRow) => {
-				const line = [`${r.person.full_name}\n${sitesOf(r.person)} · base ${formatHours(r.person.weekly_base)}`];
+				// Deux points de vente : la base passe à la ligne entière, pour ne jamais couper « 12 h ».
+				const sep = r.person.second_site != null ? '\n' : ' · ';
+				const line = [`${r.person.full_name}\n${sitesOf(r.person)}${sep}base ${formatHours(r.person.weekly_base)}`];
 				line.push(...wIdx.map((i) => pdfWeek(r.weeks[i])));
 				if (has('overtime')) line.push(formatHours(r.overtime));
 				for (const k of DAY_KINDS) if (has(k)) line.push(countOf(r, k) ? rowText(r, k) : '–');
