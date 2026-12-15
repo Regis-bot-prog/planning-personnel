@@ -56,7 +56,7 @@
 	const hoursText = (r: { hours: RecapRow['hours'] }, k: DayKind) => (k === 'conge' ? '' : ` −${formatHours(hoursOf(r, k))}`);
 	const rowText = (r: RecapRow, k: DayKind) => `${countText(countOf(r, k))}${hoursText(r, k)} ${dateText(rowSegs(r, k))}`;
 	const hourSum = (k: DayKind) => rows.reduce((t, r) => t + hoursOf(r, k), 0);
-	const footText = (k: DayKind) => countText(daySum(k)) + (k === 'conge' ? '' : ` −${formatHours(Math.round(hourSum(k) * 100) / 100)}`);
+	const footText = (k: DayKind) => countText(daySum(k)) + (k === 'conge' || !hourSum(k) ? '' : ` −${formatHours(Math.round(hourSum(k) * 100) / 100)}`);
 
 	const KIND_LABEL: Record<DayKind, string> = { conge: 'Congés', absence: 'Absences', maladie: 'Maladie' };
 	const KIND_SHORT: Record<DayKind, string> = { conge: 'CP', absence: 'Absence', maladie: 'Maladie' };

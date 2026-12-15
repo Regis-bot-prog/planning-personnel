@@ -24,7 +24,7 @@ const OTHER: [number, number, number] = [212, 237, 218];
 const fillOf = (p: { kind: Kind; other?: boolean }) => (p.other ? OTHER : FILL[p.kind]);
 
 // Les polices de base du PDF ne connaissent pas certains signes typographiques.
-const clean = (s: string) => s.replace(/[–—]/g, '-').replace(/[’‘]/g, "'").replace(/ | /g, ' ');
+const clean = (s: string) => s.replace(/[–—−]/g, '-').replace(/[’‘]/g, "'").replace(/ | /g, ' ');
 
 export async function weekPdf(title: string, subtitle: string, head: string[], rows: PdfRow[], foot?: { label: string; total: string }): Promise<Blob> {
 	const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
@@ -174,6 +174,8 @@ export async function tablePdf(title: string, subtitle: string, head: string[], 
 		head: [head.map(clean)],
 		body: body.map((r) => r.map(clean)),
 		foot: foot ? [foot.map(clean)] : undefined,
+		showFoot: 'lastPage', // le total seulement à la fin
+		rowPageBreak: 'avoid', // une ligne d'employé jamais coupée entre deux pages
 		styles: { fontSize: 9, cellPadding: 1.8, lineColor: [221, 226, 232], lineWidth: 0.1 },
 		headStyles: { fillColor: [47, 75, 208], textColor: 255 },
 		footStyles: { fillColor: [238, 241, 252], textColor: [20, 30, 40], fontStyle: 'bold' },
