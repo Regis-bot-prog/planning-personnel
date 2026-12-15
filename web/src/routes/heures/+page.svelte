@@ -48,7 +48,9 @@
 	const daySum = (k: DayKind) => rows.reduce((t, r) => t + countOf(r, k), 0);
 	const jours = (n: number) => `${String(n).replace('.', ',')} j`;
 	const weekDaysText = (w: RecapWeek, k: DayKind) =>
-		k === 'conge' && w.fullWeek ? `Congé semaine complète (${jours(w.congeCount)})` : `${KIND_SHORT[k]} ${dayList(w.days[k])}`;
+		k === 'conge' && w.fullWeek
+			? w.congeCount ? `Congé semaine complète (${jours(w.congeCount)})` : `Congé semaine complète, compté en ${nextMonthName}`
+			: `${KIND_SHORT[k]} ${dayList(w.days[k])}`;
 
 	const KIND_LABEL: Record<DayKind, string> = { conge: 'Congés', absence: 'Absences', maladie: 'Maladie' };
 	const KIND_SHORT: Record<DayKind, string> = { conge: 'Congé', absence: 'Absence', maladie: 'Maladie' };
@@ -149,7 +151,7 @@
 	Heures sup. = heures prévues au planning au-delà de la base hebdomadaire, semaine par semaine.
 	Une semaine compte dans le mois où elle se termine (son dimanche) : une semaine à cheval est payée le mois suivant.
 	Congés, absences et maladie sont comptés au jour près dans le mois. Une semaine complète de congé compte 3, 4 ou 5 jours
-	selon la base (12 h, 15 h, au-delà) ; à cheval sur deux mois, elle est répartie au prorata des jours de chaque mois.
+	selon la base (12 h, 15 h, au-delà) ; à cheval sur deux mois, elle est comptée en entier le mois où elle se termine.
 </p>
 
 <fieldset class="cols noprint">

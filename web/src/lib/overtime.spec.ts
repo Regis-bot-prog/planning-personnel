@@ -48,7 +48,7 @@ describe('récap de paie', () => {
 	});
 	it('congés au jour près dans le mois, heures sup. de la semaine à cheval reportées', () => {
 		const shifts = [
-			...['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'].map((d) => day('a', d, 'conge')),
+			...['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'].map((d) => day('a', d, 'conge')), // semaine incomplète
 			day('a', '2026-11-30', 'maladie'),
 			day('a', '2026-12-03', 'maladie'),
 			day('a', '2026-12-10', 'absence'),
@@ -61,7 +61,7 @@ describe('récap de paie', () => {
 		expect(r.overtime).toBe(5);
 		expect(r.weeks[4].counted).toBe(false);
 		const [j] = monthRecap('2027-01', [p('a', 35)], shifts);
-		expect(j.days.conge).toEqual(['2027-01-01', '2027-01-02', '2027-01-03']);
+		expect(j.days.conge).toEqual(['2027-01-01', '2027-01-02']);
 	});
 	it('liste des jours', () => {
 		expect(dayList(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2026-12-03'])).toBe('3, 28 au 31');
@@ -84,12 +84,14 @@ describe('semaine complète de congé', () => {
 		expect(rows.map((r) => r.congeCount)).toEqual([3, 4, 5]);
 		expect(rows[0].days.conge).toHaveLength(7);
 	});
-	it('semaine à cheval : au prorata, total exact', () => {
+	it('semaine à cheval : tout compté le mois où elle se termine', () => {
 		const shifts = ['a', 'c'].flatMap((id) => week('2026-12-28').map((d) => day(id, d)));
 		const dec = monthRecap('2026-12', [p('a', 12), p('c', 35)], shifts);
 		const jan = monthRecap('2027-01', [p('a', 12), p('c', 35)], shifts);
-		expect(dec.map((r) => r.congeCount)).toEqual([1.5, 3]);
-		expect(jan.map((r) => r.congeCount)).toEqual([1.5, 2]);
+		expect(dec.map((r) => r.congeCount)).toEqual([0, 0]);
+		expect(dec[0].days.conge).toEqual([]);
+		expect(dec[0].weeks[4].fullWeek).toBe(true);
+		expect(jan.map((r) => r.congeCount)).toEqual([3, 5]);
 	});
 	it('quelques jours seulement : au jour près', () => {
 		const [r] = monthRecap('2026-12', [p('a', 12)], week('2026-12-07').slice(0, 2).map((d) => day('a', d)));

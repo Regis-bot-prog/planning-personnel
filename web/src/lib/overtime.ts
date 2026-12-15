@@ -75,8 +75,6 @@ export function monthColumns(month: string): string[] {
 /** Jours travaillés par semaine selon la base (règle de Régis) : ≤ 12 h = 3, ≤ 15 h = 4, au-delà 5. */
 export const workDays = (base: number) => (base <= 12 ? 3 : base <= 15 ? 4 : 5);
 
-const half = (n: number) => Math.round(n * 2) / 2;
-
 export interface RecapWeek {
 	monday: string;
 	/** Congé posé sur les 7 jours : la semaine compte pour workDays(base) jours. */
@@ -119,21 +117,16 @@ export function monthRecap(month: string, people: PersonRow[], shifts: Shift[]):
 					if ((DAY_KINDS as string[]).includes(s.kind) && s.day.slice(0, 7) === month && !days[s.kind as DayKind].includes(s.day))
 						days[s.kind as DayKind].push(s.day);
 				for (const k of DAY_KINDS) days[k].sort();
-				// Semaine complète de congé : workDays(base) jours. À cheval sur deux mois, au prorata
-				// des jours de chaque mois (arrondi à la demi-journée, le total restant exact).
+				// Semaine complète de congé : workDays(base) jours, tous comptés dans le mois où la
+				// semaine se termine (Régis, 15/12 : le logiciel de paie ne reprend pas le mois suivant).
 				const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 				const fullWeek = week.every((d) => inWeek.some((s) => s.day === d && s.kind === 'conge'));
-				let congeCount = days.conge.length;
-				if (fullWeek) {
-					const wd = workDays(p.weekly_base);
-					const firstMonth = week[0].slice(0, 7);
-					const firstShare = half((wd * week.filter((d) => d.slice(0, 7) === firstMonth).length) / 7);
-					congeCount = firstMonth === month ? firstShare : wd - firstShare;
-				}
+				const congeCount = fullWeek ? (end.slice(0, 7) === month ? workDays(p.weekly_base) : 0) : days.conge.length;
 				return { monday, fullWeek, congeCount, counted: end.slice(0, 7) === month, worked: t.all, overtime: t.all > 0 ? t.overtime : 0, days };
 			});
 			const days = noDays();
-			for (const w of weeks) for (const k of DAY_KINDS) days[k].push(...w.days[k]);
+			// Une semaine complète comptée le mois suivant n'apparaît pas dans le total de ce mois.
+			for (const w of weeks) for (const k of DAY_KINDS) if (!(k === 'conge' && w.fullWeek && !w.congeCount)) days[k].push(...w.days[k]);
 			const overtime = weeks.reduce((a, w) => a + (w.counted ? w.overtime : 0), 0);
 			return { person: p, weeks, overtime, days, congeCount: weeks.reduce((a, w) => a + w.congeCount, 0) };
 		})
