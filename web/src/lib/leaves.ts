@@ -11,6 +11,7 @@ export interface Leave {
 	comment: string | null;
 	late: boolean;
 	status: LeaveStatus;
+	colleague_name: string | null;
 	decided_by_name: string | null;
 	decided_at: string | null;
 	decision_note: string | null;
@@ -36,8 +37,8 @@ export async function listLeaves(): Promise<Leave[]> {
 	return (data ?? []) as Leave[];
 }
 
-export async function requestLeave(start: string, end: string, comment: string) {
-	const { error } = await supabase.rpc('request_leave', { p_start: start, p_end: end, p_comment: comment });
+export async function requestLeave(start: string, end: string, comment: string, colleague: string | null) {
+	const { error } = await supabase.rpc('request_leave', { p_start: start, p_end: end, p_comment: comment, p_colleague: colleague });
 	if (error) throw error;
 }
 
@@ -65,4 +66,11 @@ export function watchLeaves(onChange: () => void): () => void {
 		document.removeEventListener('visibilitychange', onVisible);
 		supabase.removeChannel(channel);
 	};
+}
+
+/** Collègues des mêmes points de vente (pour une demande hors délai). */
+export async function listColleagues(): Promise<{ id: string; full_name: string }[]> {
+	const { data, error } = await supabase.rpc('list_colleagues');
+	if (error) throw error;
+	return data ?? [];
 }

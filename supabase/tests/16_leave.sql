@@ -1,14 +1,16 @@
 \echo '--- Demandes de congés'
 begin;
 select t.as('E2');
-select t.throws($$select request_leave(current_date + 3, current_date + 4, null)$$, 'Hors délai sans commentaire : refusé');
-select t.lives($$select request_leave(current_date + 3, current_date + 3, 'Échange avec Paul')$$, 'Hors délai avec commentaire : accepté');
+select t.throws($$select request_leave(current_date + 3, current_date + 4, 'Échange')$$, 'Hors délai sans collègue : refusé');
+select t.throws($$select request_leave(current_date + 3, current_date + 4, null, t.p('E4'))$$, 'Hors délai : collègue d''un autre point de vente refusé');
+select t.lives($$select request_leave(current_date + 3, current_date + 3, null, t.p('E1'))$$, 'Hors délai avec collègue : accepté');
+select t.ok((select count(*) > 0 from list_colleagues() where full_name = 'E1 Centre'), 'Collègues proposés');
 select t.lives($$select request_leave(current_date + 30, current_date + 32, null)$$, 'Demande dans les délais');
 select t.throws($$select request_leave(current_date + 31, current_date + 31, null)$$, 'Pas deux demandes sur les mêmes dates');
 select t.eq(t.count($$select * from list_leaves()$$), 2, 'Employé : voit ses demandes');
 select t.ok((select bool_and(not can_decide) from list_leaves()), 'Employé : ne décide pas');
 reset role;
-select t.ok((select late from leave_requests where person_id = t.p('E2') and start_day = current_date + 3), 'Marquée hors délai');
+select t.ok((select late and colleague_id = t.p('E1') from leave_requests where person_id = t.p('E2') and start_day = current_date + 3), 'Marquée hors délai, collègue enregistré');
 select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('G')), 'Gérant prévenu de la demande');
 select t.as('E1');
 select t.eq(t.count($$select * from list_leaves()$$), 0, 'Un collègue ne voit pas la demande');

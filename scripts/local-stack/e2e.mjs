@@ -671,6 +671,15 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await e.getByRole('heading', { name: 'Demander un congé' }).waitFor();
 	await e.locator('#ls').fill(iso(3));
 	check(await e.getByText('Demande hors délai').isVisible(), 'Congés : avertissement hors délai');
+	check(await e.locator('#lk').isVisible() && (await e.locator('#lk option').allInnerTexts()).includes('E1 Centre'), 'Congés : hors délai, choix du collègue proposé');
+	await e.locator('#le').fill(iso(3));
+	await e.locator('#lk').selectOption({ label: 'E1 Centre' });
+	await e.screenshot({ path: `${OUT}/conges-hors-delai.png`, fullPage: true });
+	await e.getByRole('button', { name: 'Envoyer la demande' }).click();
+	await e.getByText('Demande envoyée').waitFor();
+	check(await e.getByText('arrangement avec E1 Centre').isVisible(), 'Congés : collègue affiché sur la demande hors délai');
+	await e.locator('.leave', { hasText: 'Hors délai' }).getByRole('button', { name: 'Annuler' }).click();
+	await e.getByText('Demande annulée').waitFor();
 	await e.locator('#ls').fill(iso(30));
 	await e.locator('#le').fill(iso(31));
 	await e.locator('#lc').fill('Mariage de ma sœur');
@@ -699,7 +708,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const g = await as('G');
 	await g.goto(`${APP}/conges`);
 	await g.getByText('Historique').waitFor();
-	check((await g.locator('.leave', { hasText: 'E2 Centre' }).innerText()).includes('Acceptée'), 'Congés : le gérant voit la décision');
+	check(await g.locator('.leave', { hasText: 'E2 Centre' }).filter({ hasText: 'Acceptée' }).count() === 1, 'Congés : le gérant voit la décision');
 	await g.screenshot({ path: `${OUT}/conges-gerant.png`, fullPage: true });
 	await g.context().close();
 }

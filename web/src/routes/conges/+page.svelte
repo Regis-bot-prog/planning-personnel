@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { auth } from '#lib/auth.svelte.js';
-	import { LEAVE_STATUS, NOTICE_DAYS, cancelLeave, decideLeave, listLeaves, requestLeave, watchLeaves, type Leave } from '#lib/leaves.js';
+	import { LEAVE_STATUS, NOTICE_DAYS, cancelLeave, decideLeave, listColleagues, listLeaves, requestLeave, watchLeaves, type Leave } from '#lib/leaves.js';
 	import { addDays, longDay, todayParis } from '#lib/week.js';
 	import { frenchError } from '#lib/supabase.js';
 
@@ -38,6 +38,11 @@
 	let start = $state('');
 	let end = $state('');
 	let comment = $state('');
+	let colleague = $state('');
+	let colleagues = $state<{ id: string; full_name: string }[]>([]);
+	$effect(() => {
+		if (auth.me && auth.me.role !== 'gerant') listColleagues().then((c) => (colleagues = c), () => {});
+	});
 	let sending = $state(false);
 	const late = $derived(!!start && start < limit);
 	$effect(() => {
@@ -46,15 +51,15 @@
 	async function send(e: SubmitEvent) {
 		e.preventDefault();
 		error = info = '';
-		if (late && !comment.trim()) {
-			error = 'Demande hors délai : précisez dans le commentaire l\'arrangement prévu avec un collègue.';
+		if (late && !colleague) {
+			error = 'Demande hors délai : indiquez le collègue avec qui vous vous êtes arrangé.';
 			return;
 		}
 		sending = true;
 		try {
-			await requestLeave(start, end, comment);
+			await requestLeave(start, end, comment, late ? colleague : null);
 			info = 'Demande envoyée. Vous serez prévenu de la réponse.';
-			start = end = comment = '';
+			start = end = comment = colleague = '';
 			await load();
 		} catch (err) {
 			error = frenchError((err as Error).message);
@@ -120,7 +125,7 @@
 			<div class="leave">
 				<div>
 					<b>{l.full_name}</b> · {period(l)} <span class="note">({nbDays(l)} jour{nbDays(l) > 1 ? 's' : ''})</span>
-					{#if l.late}<span class="tag off">Hors délai</span>{/if}
+					{#if l.late}<span class="tag off">Hors délai{l.colleague_name ? ` · arrangement avec ${l.colleague_name}` : ''}</span>{/if}
 					{#if l.published}<span class="tag">Planning déjà publié</span>{/if}
 					{#if l.comment}<p class="note quote">« {l.comment} »</p>{/if}
 				</div>
@@ -146,10 +151,15 @@
 			{#if late}
 				<p class="warn" role="note">
 					Demande hors délai (moins de {NOTICE_DAYS} jours avant le congé). Elle ne pourra être acceptée qu'avec un arrangement avec un
-					collègue : précisez-le ci-dessous.
+					collègue : indiquez lequel.
 				</p>
+				<label class="f" for="lk">Collègue avec qui vous vous êtes arrangé (obligatoire)</label>
+				<select class="full" id="lk" required bind:value={colleague} disabled={readonly}>
+					<option value="">Choisir…</option>
+					{#each colleagues as c (c.id)}<option value={c.id}>{c.full_name}</option>{/each}
+				</select>
 			{/if}
-			<label class="f" for="lc">Commentaire{late ? ' (obligatoire)' : ' (facultatif)'}</label>
+			<label class="f" for="lc">Commentaire (facultatif)</label>
 			<textarea class="full" id="lc" rows="2" maxlength="1000" bind:value={comment} disabled={readonly}></textarea>
 			<p class="note">Journées entières uniquement. Demande à faire au moins {NOTICE_DAYS} jours à l'avance.</p>
 			<button class="p" type="submit" disabled={sending || readonly}>{sending ? 'Envoi…' : 'Envoyer la demande'}</button>
@@ -162,7 +172,7 @@
 			<div class="leave">
 				<div>
 					{period(l)} <span class="st st-{l.status}">{LEAVE_STATUS[l.status]}</span>
-					{#if l.late}<span class="tag off">Hors délai</span>{/if}
+					{#if l.late}<span class="tag off">Hors délai{l.colleague_name ? ` · arrangement avec ${l.colleague_name}` : ''}</span>{/if}
 					{#if l.decision_note}<p class="note quote">Réponse : « {l.decision_note} »</p>{/if}
 				</div>
 				{#if l.status === 'en_attente' && !readonly}<button onclick={() => cancel(l)}>Annuler</button>{/if}
@@ -180,7 +190,7 @@
 			<div class="leave">
 				<div>
 					<b>{l.full_name}</b> · {period(l)} <span class="st st-{l.status}">{LEAVE_STATUS[l.status]}</span>
-					{#if l.late}<span class="tag off">Hors délai</span>{/if}
+					{#if l.late}<span class="tag off">Hors délai{l.colleague_name ? ` · arrangement avec ${l.colleague_name}` : ''}</span>{/if}
 					{#if l.decided_by_name}<span class="note"> par {l.decided_by_name}</span>{/if}
 					{#if l.decision_note}<p class="note quote">« {l.decision_note} »</p>{/if}
 				</div>
