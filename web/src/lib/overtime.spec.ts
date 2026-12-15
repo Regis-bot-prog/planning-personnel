@@ -109,3 +109,27 @@ describe('libellés du récap', () => {
 		expect(countText(5)).toBe('5 jours');
 	});
 });
+
+describe('heures d\'absence et de maladie', () => {
+	const p = (id: string, base: number): PersonRow => ({ id, full_name: id, role: 'employe', home_site: 1, weekly_base: base, active: true });
+	const d = (person_id: string, day: string, kind: string): Shift =>
+		({ id: day + kind, person_id, day, slot: 1, kind, start_time: null, end_time: null, site_id: 1 }) as unknown as Shift;
+	const s = (person_id: string, day: string, start: string, end: string): Shift =>
+		({ id: day + start, person_id, day, slot: 1, kind: 'continu', start_time: start, end_time: end, site_id: 1 }) as Shift;
+	it('heures manquantes réparties entre absence et maladie', () => {
+		// base 35 h : 3 jours travaillés à 7 h (21 h), 1 absence, 1 maladie → 14 h manquantes, 7 h chacune
+		const shifts = [
+			...['2026-12-07', '2026-12-08', '2026-12-09'].map((x) => s('a', x, '09:00', '16:00')),
+			d('a', '2026-12-10', 'absence'),
+			d('a', '2026-12-11', 'maladie')
+		];
+		const [r] = monthRecap('2026-12', [p('a', 35)], shifts);
+		expect(r.hours).toEqual({ absence: 7, maladie: 7 });
+	});
+	it('un congé payé n\'est pas compté comme manquant', () => {
+		// base 12 h (3 jours = 4 h/jour) : 1 congé, 1 maladie, 4 h travaillées → 4 h de maladie
+		const shifts = [d('a', '2026-12-07', 'conge'), d('a', '2026-12-08', 'maladie'), s('a', '2026-12-09', '09:00', '13:00')];
+		const [r] = monthRecap('2026-12', [p('a', 12)], shifts);
+		expect(r.hours).toEqual({ absence: 0, maladie: 4 });
+	});
+});

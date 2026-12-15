@@ -81,6 +81,8 @@ export interface RecapWeek {
 	fullWeek: boolean;
 	/** Jours de congé comptés ce mois-ci pour cette semaine. */
 	congeCount: number;
+	/** Heures manquantes de la semaine attribuées à l'absence / la maladie, pour les jours du mois. */
+	hours: { absence: number; maladie: number };
 	/** La semaine se termine dans le mois : ses heures sup. comptent ce mois-ci. */
 	counted: boolean;
 	worked: number;
@@ -95,6 +97,7 @@ export interface RecapRow {
 	overtime: number;
 	days: Record<DayKind, string[]>;
 	congeCount: number;
+	hours: { absence: number; maladie: number };
 }
 
 const noDays = (): Record<DayKind, string[]> => ({ conge: [], absence: [], maladie: [] });
@@ -122,13 +125,32 @@ export function monthRecap(month: string, people: PersonRow[], shifts: Shift[]):
 				const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 				const fullWeek = week.every((d) => inWeek.some((s) => s.day === d && s.kind === 'conge'));
 				const congeCount = fullWeek ? (end.slice(0, 7) === month ? workDays(p.weekly_base) : 0) : days.conge.length;
-				return { monday, fullWeek, congeCount, counted: end.slice(0, 7) === month, worked: t.all, overtime: t.all > 0 ? t.overtime : 0, days };
+				// Heures manquantes, comme sur le planning : base − heures prévues − congés payés
+				// (un jour de congé = base ÷ jours travaillés). Partagées entre absence et maladie au
+				// prorata des jours, et seulement pour les jours qui tombent dans le mois.
+				const hours = { absence: 0, maladie: 0 };
+				const allDays = (k: string) => new Set(inWeek.filter((s) => s.kind === k).map((s) => s.day));
+				const ab = allDays('absence'), ma = allDays('maladie');
+				if (ab.size + ma.size > 0) {
+					const wd = workDays(p.weekly_base);
+					const paid = (Math.min(allDays('conge').size, wd) * p.weekly_base) / wd;
+					const missing = Math.max(0, p.weekly_base - t.all - paid);
+					const per = missing / (ab.size + ma.size);
+					const r2 = (n: number) => Math.round(n * 100) / 100;
+					hours.absence = r2(per * days.absence.length);
+					hours.maladie = r2(per * days.maladie.length);
+				}
+				return { monday, fullWeek, congeCount, hours, counted: end.slice(0, 7) === month, worked: t.all, overtime: t.all > 0 ? t.overtime : 0, days };
 			});
 			const days = noDays();
 			// Une semaine complète comptée le mois suivant n'apparaît pas dans le total de ce mois.
 			for (const w of weeks) for (const k of DAY_KINDS) if (!(k === 'conge' && w.fullWeek && !w.congeCount)) days[k].push(...w.days[k]);
 			const overtime = weeks.reduce((a, w) => a + (w.counted ? w.overtime : 0), 0);
-			return { person: p, weeks, overtime, days, congeCount: weeks.reduce((a, w) => a + w.congeCount, 0) };
+			const hours = {
+				absence: Math.round(weeks.reduce((a, w) => a + w.hours.absence, 0) * 100) / 100,
+				maladie: Math.round(weeks.reduce((a, w) => a + w.hours.maladie, 0) * 100) / 100
+			};
+			return { person: p, weeks, overtime, days, hours, congeCount: weeks.reduce((a, w) => a + w.congeCount, 0) };
 		})
 		.filter((r) => r.person.active || r.weeks.some((w) => w.worked > 0) || DAY_KINDS.some((k) => r.days[k].length));
 }

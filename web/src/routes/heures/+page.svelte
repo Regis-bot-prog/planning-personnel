@@ -50,8 +50,13 @@
 	const jours = (n: number) => `${String(n).replace('.', ',')} j`;
 	const weekDaysText = (w: RecapWeek, k: DayKind) =>
 		`${KIND_SHORT[k]} ${dateText(weekSegs(w, k))}` +
-		(k === 'conge' && w.fullWeek ? (w.congeCount ? ` (${countText(w.congeCount)})` : `, compté en ${nextMonthName}`) : '');
-	const rowText = (r: RecapRow, k: DayKind) => `${countText(countOf(r, k))} ${dateText(rowSegs(r, k))}`;
+		(k === 'conge' && w.fullWeek ? (w.congeCount ? ` (${countText(w.congeCount)})` : `, compté en ${nextMonthName}`) : '') +
+		(k !== 'conge' && w.hours[k] > 0 ? ` (${formatHours(w.hours[k])})` : '');
+	const hoursOf = (r: { hours: RecapRow['hours'] }, k: DayKind) => (k === 'conge' ? 0 : r.hours[k]);
+	const hoursText = (r: { hours: RecapRow['hours'] }, k: DayKind) => (k === 'conge' ? '' : ` · ${formatHours(hoursOf(r, k))}`);
+	const rowText = (r: RecapRow, k: DayKind) => `${countText(countOf(r, k))}${hoursText(r, k)} ${dateText(rowSegs(r, k))}`;
+	const hourSum = (k: DayKind) => rows.reduce((t, r) => t + hoursOf(r, k), 0);
+	const footText = (k: DayKind) => countText(daySum(k)) + (k === 'conge' ? '' : ` · ${formatHours(Math.round(hourSum(k) * 100) / 100)}`);
 
 	const KIND_LABEL: Record<DayKind, string> = { conge: 'Congés', absence: 'Absences', maladie: 'Maladie' };
 	const KIND_SHORT: Record<DayKind, string> = { conge: 'CP', absence: 'Absence', maladie: 'Maladie' };
@@ -117,7 +122,7 @@
 			const foot = ['Total'];
 			foot.push(...wIdx.map((i) => formatHours(weekSum(i))));
 			if (has('overtime')) foot.push(formatHours(grand));
-			for (const k of DAY_KINDS) if (has(k)) foot.push(countText(daySum(k)));
+			for (const k of DAY_KINDS) if (has(k)) foot.push(footText(k));
 			const blob = await tablePdf(
 				`Récap du mois · ${monthLabel(month)}`,
 				`${site != null ? auth.siteName(site) : 'Tous les points de vente'} · d'après le planning · heures sup. : semaines terminées dans le mois · congés, absences, maladie : jours du mois`,
@@ -156,7 +161,8 @@
 <p class="note">
 	Heures sup. = heures prévues au planning au-delà de la base hebdomadaire, semaine par semaine.
 	Une semaine compte dans le mois où elle se termine (son dimanche) : une semaine à cheval est payée le mois suivant.
-	Congés, absences et maladie sont comptés au jour près dans le mois. Une semaine complète de congé compte 3, 4 ou 5 jours
+	Congés, absences et maladie sont comptés au jour près dans le mois. Heures d'absence et de maladie = heures manquantes
+	de la semaine (base − heures prévues − congés payés), comme sur le planning. Une semaine complète de congé compte 3, 4 ou 5 jours
 	selon la base (12 h, 15 h, au-delà) ; à cheval sur deux mois, elle est comptée en entier le mois où elle se termine.
 </p>
 
@@ -210,7 +216,7 @@
 							<td><b class:ot={r.overtime > 0}>{formatHours(r.overtime)}</b></td>
 							{#each DAY_KINDS as k (k)}
 								<td>
-									{#if countOf(r, k)}<b>{countText(countOf(r, k))}</b><br /><small>{dateText(rowSegs(r, k))}</small>{:else}<span style="color:var(--mute)">–</span>{/if}
+									{#if countOf(r, k)}<b>{countText(countOf(r, k))}{hoursText(r, k)}</b><br /><small>{dateText(rowSegs(r, k))}</small>{:else}<span style="color:var(--mute)">–</span>{/if}
 								</td>
 							{/each}
 						</tr>
@@ -221,7 +227,7 @@
 						<th>Total</th>
 						{#each mondays as m, i (m)}<th>{formatHours(weekSum(i))}</th>{/each}
 						<th>{formatHours(grand)}</th>
-						{#each DAY_KINDS as k (k)}<th>{countText(daySum(k))}</th>{/each}
+						{#each DAY_KINDS as k (k)}<th>{footText(k)}</th>{/each}
 					</tr>
 				</tfoot>
 			</table>

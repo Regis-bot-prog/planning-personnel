@@ -775,6 +775,19 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const txt = (await r.innerText()).replace(/\u00a0/g, ' ');
 	check(txt.includes('CP du 1/3 au 7/3 (5 jours)') && txt.includes('5 jours\ndu 1/3 au 7/3'), 'Récap : semaine complète de congé = 5 jours pour 35 h (' + txt.replace(/\n/g, ' / ') + ')');
 	await g.screenshot({ path: `${OUT}/recap-semaine-conge.png`, fullPage: true });
+	// Maladie : heures manquantes au récap (E3, base 35 h, rien d'autre prévu → 35 h)
+	await g.goto(`${APP}/tableau?semaine=2027-03-15`);
+	await g.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await g.getByRole('button', { name: 'E3 Gare, Lun' }).click();
+	await g.locator('#ty0').selectOption('maladie');
+	await g.getByRole('button', { name: 'Enregistrer' }).click();
+	await g.waitForTimeout(800);
+	await g.goto(`${APP}/heures?mois=2027-03`);
+	const r3 = g.locator('tbody tr', { hasText: 'E3 Gare' });
+	await r3.waitFor();
+	const t3 = (await r3.innerText()).replace(/\u00a0/g, ' ');
+	check(t3.includes('1 jour · 35 h'), 'Récap : heures de maladie (' + t3.replace(/\n/g, ' / ') + ')');
+	await g.screenshot({ path: `${OUT}/recap-heures-maladie.png`, fullPage: true });
 	await g.goto(`${APP}/heures?mois=2026-12`);
 	await g.locator('tbody tr').first().waitFor();
 	check(!(await g.getByLabel('Sem. 28/12 au 3/1').isChecked()) && (await g.getByLabel('Sem. 21/12 au 27/12').isChecked()), 'Récap : semaine à cheval décochée par défaut à l\'impression');
