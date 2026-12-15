@@ -4,19 +4,20 @@
 	import { auth } from '#lib/auth.svelte.js';
 	import { loadRange, watchChanges } from '#lib/planning.js';
 	import { formatHours } from '#lib/hours.js';
-	import { monthLabel, monthOvertime, monthWeeks, shiftMonth, type OvertimeRow } from '#lib/overtime.js';
+	import { DAY_KINDS, dayList, monthColumns, monthLabel, monthRecap, shiftMonth, type DayKind, type RecapRow, type RecapWeek } from '#lib/overtime.js';
 	import { addDays, dayMonth, todayParis } from '#lib/week.js';
 	import { attachedTo, type PersonRow, type Shift } from '#lib/rules.js';
 	import { frenchError } from '#lib/supabase.js';
 	import { shareOrDownload, tablePdf } from '#lib/pdf.js';
 
-	// Heures supplémentaires du mois, réservé au gérant.
+	// Récap du mois pour la paie (heures sup., congés, absences, maladie), réservé au gérant.
 	const thisMonth = todayParis().slice(0, 7);
 	const month = $derived.by(() => {
 		const m = page.url.searchParams.get('mois');
 		return m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : thisMonth;
 	});
-	const mondays = $derived(monthWeeks(month));
+	const mondays = $derived(monthColumns(month));
+	const nextMonthName = $derived(monthLabel(shiftMonth(month, 1)).split(' ')[0].toLowerCase());
 
 	let data = $state<{ shifts: Shift[]; people: PersonRow[] } | null>(null);
 	let error = $state('');
@@ -25,7 +26,7 @@
 
 	async function load(m = month) {
 		try {
-			const w = monthWeeks(m);
+			const w = monthColumns(m);
 			const d = await loadRange(w[0], addDays(w[w.length - 1], 6));
 			if (m === month) data = d;
 			error = '';
@@ -39,28 +40,81 @@
 	$effect(() => watchChanges(() => load()));
 
 	let site = $state<number | null>(null);
-	const all = $derived(data ? monthOvertime(mondays, data.people, data.shifts) : []);
+	const all = $derived(data ? monthRecap(month, data.people, data.shifts) : []);
 	const rows = $derived(site == null ? all : all.filter((r) => attachedTo(r.person, site)));
-	const weekSum = (i: number) => rows.reduce((t, r) => t + r.weeks[i], 0);
-	const grand = $derived(rows.reduce((t, r) => t + r.total, 0));
+	const weekSum = (i: number) => rows.reduce((t, r) => t + (r.weeks[i]?.counted ? r.weeks[i].overtime : 0), 0);
+	const grand = $derived(rows.reduce((t, r) => t + r.overtime, 0));
+	const daySum = (k: DayKind) => rows.reduce((t, r) => t + r.days[k].length, 0);
+
+	const KIND_LABEL: Record<DayKind, string> = { conge: 'Congés', absence: 'Absences', maladie: 'Maladie' };
+	const KIND_SHORT: Record<DayKind, string> = { conge: 'Congé', absence: 'Absence', maladie: 'Maladie' };
+
+	// Colonnes à imprimer (retenues sur cet appareil), pour ne pas renvoyer deux fois la même chose au comptable.
+	type Col = 'weeks' | 'overtime' | DayKind;
+	const COLS: { key: Col; label: string }[] = [
+		{ key: 'weeks', label: 'Détail par semaine' },
+		{ key: 'overtime', label: 'Heures sup. du mois' },
+		{ key: 'conge', label: 'Congés' },
+		{ key: 'absence', label: 'Absences' },
+		{ key: 'maladie', label: 'Maladie' }
+	];
+	const COLS_KEY = 'recap-colonnes';
+	let printCols = $state<Col[]>(COLS.map((c) => c.key));
+	try {
+		const saved = JSON.parse(localStorage.getItem(COLS_KEY) ?? 'null');
+		if (Array.isArray(saved)) printCols = COLS.map((c) => c.key).filter((k) => saved.includes(k));
+	} catch {
+		/* réglage par défaut */
+	}
+	function toggleCol(k: Col, on: boolean) {
+		printCols = COLS.map((c) => c.key).filter((x) => (x === k ? on : printCols.includes(x)));
+		localStorage.setItem(COLS_KEY, JSON.stringify(printCols));
+	}
 
 	const sitesOf = (p: PersonRow) => [p.home_site, p.second_site].filter((x) => x != null).map((x) => auth.siteName(x!)).join(' + ');
 	const weekHead = (m: string) => `${dayMonth(m)} au ${dayMonth(addDays(m, 6))}`;
-	const cell = (r: OvertimeRow, i: number) => (r.weeks[i] > 0 ? '+' + formatHours(r.weeks[i]) : '–');
+	const otText = (w: RecapWeek) => (w.overtime > 0 ? '+' + formatHours(w.overtime) + (w.counted ? '' : ` (payé en ${nextMonthName})`) : '–');
+	const nDays = (d: string[]) => (d.length ? `${d.length} j` : '–');
 	const go = (n: number) => goto(`?mois=${shiftMonth(month, n)}`);
 
+	function pdfWeek(w: RecapWeek) {
+		const lines = [otText(w)];
+		for (const k of DAY_KINDS) if (w.days[k].length) lines.push(`${KIND_SHORT[k]} ${dayList(w.days[k])}`);
+		return lines.join('\n');
+	}
+
 	async function printOrPdf() {
+		if (!printCols.length) {
+			error = 'Cochez au moins une colonne à imprimer.';
+			return;
+		}
 		pdfBusy = true;
-		info = '';
+		info = error = '';
 		try {
+			const has = (k: Col) => printCols.includes(k);
+			const head = ['Employé'];
+			if (has('weeks')) head.push(...mondays.map((m) => `Sem. ${weekHead(m)}`));
+			if (has('overtime')) head.push('Heures sup. du mois');
+			for (const k of DAY_KINDS) if (has(k)) head.push(KIND_LABEL[k]);
+			const body = rows.map((r: RecapRow) => {
+				const line = [`${r.person.full_name}\n${sitesOf(r.person)} · base ${formatHours(r.person.weekly_base)}`];
+				if (has('weeks')) line.push(...r.weeks.map(pdfWeek));
+				if (has('overtime')) line.push(formatHours(r.overtime));
+				for (const k of DAY_KINDS) if (has(k)) line.push(r.days[k].length ? `${r.days[k].length} j\n${dayList(r.days[k])}` : '–');
+				return line;
+			});
+			const foot = ['Total'];
+			if (has('weeks')) foot.push(...mondays.map((_, i) => formatHours(weekSum(i))));
+			if (has('overtime')) foot.push(formatHours(grand));
+			for (const k of DAY_KINDS) if (has(k)) foot.push(`${daySum(k)} j`);
 			const blob = await tablePdf(
-				`Heures supplémentaires · ${monthLabel(month)}`,
-				`${site != null ? auth.siteName(site) : 'Tous les points de vente'} · d'après le planning, semaines du lundi au dimanche`,
-				['Employé', ...mondays.map(weekHead), 'Total du mois'],
-				rows.map((r) => [`${r.person.full_name}\n${sitesOf(r.person)} · base ${formatHours(r.person.weekly_base)}`, ...mondays.map((_, i) => cell(r, i)), formatHours(r.total)]),
-				['Total', ...mondays.map((_, i) => formatHours(weekSum(i))), formatHours(grand)]
+				`Récap du mois · ${monthLabel(month)}`,
+				`${site != null ? auth.siteName(site) : 'Tous les points de vente'} · d'après le planning · heures sup. : semaines terminées dans le mois · congés, absences, maladie : jours du mois`,
+				head,
+				body,
+				foot
 			);
-			const saved = await shareOrDownload(blob, `heures-sup-${month}.pdf`);
+			const saved = await shareOrDownload(blob, `recap-${month}.pdf`);
 			if (saved) info = 'PDF téléchargé : ouvrez-le (dossier Téléchargements) pour l\'imprimer.';
 		} catch (e) {
 			error = frenchError((e as Error).message);
@@ -70,7 +124,7 @@
 	}
 </script>
 
-<svelte:head><title>Heures supplémentaires · {monthLabel(month)}</title></svelte:head>
+<svelte:head><title>Récap du mois · {monthLabel(month)}</title></svelte:head>
 
 <div class="bar noprint">
 	<button aria-label="Mois précédent" onclick={() => go(-1)}>‹</button>
@@ -79,7 +133,7 @@
 	{#if month !== thisMonth}<button onclick={() => goto('?')}>Ce mois-ci</button>{/if}
 	<button style="margin-left:auto" disabled={pdfBusy || !data} onclick={printOrPdf}>{pdfBusy ? 'Préparation du PDF…' : 'Imprimer / PDF'}</button>
 </div>
-<h2 class="onlyprint">Heures supplémentaires · {monthLabel(month)}{site != null ? ' · ' + auth.siteName(site) : ''}</h2>
+<h2 class="onlyprint">Récap du mois · {monthLabel(month)}{site != null ? ' · ' + auth.siteName(site) : ''}</h2>
 
 <div class="tabs noprint" role="tablist">
 	<button role="tab" aria-selected={site == null} onclick={() => (site = null)}>Toute l'équipe</button>
@@ -90,8 +144,16 @@
 
 <p class="note">
 	Heures sup. = heures prévues au planning au-delà de la base hebdomadaire, semaine par semaine.
-	Une semaine compte dans le mois où elle se termine (son dimanche).
+	Une semaine compte dans le mois où elle se termine (son dimanche) : une semaine à cheval est payée le mois suivant.
+	Congés, absences et maladie sont comptés au jour près dans le mois (jours posés au planning).
 </p>
+
+<fieldset class="cols noprint">
+	<legend>Colonnes à imprimer</legend>
+	{#each COLS as c (c.key)}
+		<label><input type="checkbox" checked={printCols.includes(c.key)} onchange={(e) => toggleCol(c.key, e.currentTarget.checked)} /> {c.label}</label>
+	{/each}
+</fieldset>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 {#if info}<p class="ok" role="status">{info}</p>{/if}
@@ -106,7 +168,8 @@
 					<tr>
 						<th>Employé</th>
 						{#each mondays as m (m)}<th>Sem. {weekHead(m)}</th>{/each}
-						<th>Total du mois</th>
+						<th>Heures sup. du mois</th>
+						{#each DAY_KINDS as k (k)}<th>{KIND_LABEL[k]}</th>{/each}
 					</tr>
 				</thead>
 				<tbody>
@@ -116,13 +179,21 @@
 								<b>{r.person.full_name}</b><br />
 								<small>{sitesOf(r.person)} · base {formatHours(r.person.weekly_base)}</small>
 							</td>
-							{#each mondays as m, i (m)}
-								<td title="{formatHours(r.worked[i])} travaillées">
-									{#if r.weeks[i] > 0}<b class="ot">{cell(r, i)}</b>{:else}<span style="color:var(--mute)">–</span>{/if}
-									{#if r.worked[i] > 0}<br /><small style="color:var(--mute)">{formatHours(r.worked[i])} prévues</small>{/if}
+							{#each r.weeks as w (w.monday)}
+								<td title="{formatHours(w.worked)} travaillées" class:later={!w.counted}>
+									{#if w.overtime > 0}<b class="ot">+{formatHours(w.overtime)}</b>{#if !w.counted}<br /><small>payé en {nextMonthName}</small>{/if}{:else}<span style="color:var(--mute)">–</span>{/if}
+									{#if w.worked > 0}<br /><small style="color:var(--mute)">{formatHours(w.worked)} prévues</small>{/if}
+									{#each DAY_KINDS as k (k)}
+										{#if w.days[k].length}<br /><small class="t-{k} dk">{KIND_SHORT[k]} {dayList(w.days[k])}</small>{/if}
+									{/each}
 								</td>
 							{/each}
-							<td><b class:ot={r.total > 0}>{formatHours(r.total)}</b></td>
+							<td><b class:ot={r.overtime > 0}>{formatHours(r.overtime)}</b></td>
+							{#each DAY_KINDS as k (k)}
+								<td>
+									{#if r.days[k].length}<b>{nDays(r.days[k])}</b><br /><small>{dayList(r.days[k])}</small>{:else}<span style="color:var(--mute)">–</span>{/if}
+								</td>
+							{/each}
 						</tr>
 					{/each}
 				</tbody>
@@ -131,6 +202,7 @@
 						<th>Total</th>
 						{#each mondays as m, i (m)}<th>{formatHours(weekSum(i))}</th>{/each}
 						<th>{formatHours(grand)}</th>
+						{#each DAY_KINDS as k (k)}<th>{daySum(k)} j</th>{/each}
 					</tr>
 				</tfoot>
 			</table>

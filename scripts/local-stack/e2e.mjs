@@ -389,7 +389,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.goto(`${APP}/heures?mois=2027-02`);
 	await page.locator('tbody tr').first().waitFor();
 	const [dl2] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.getByRole('button', { name: 'Imprimer / PDF' }).click()]);
-	check(dl2.suggestedFilename() === 'heures-sup-2027-02.pdf', 'Heures sup. : PDF téléchargé sur ordinateur');
+	check(dl2.suggestedFilename() === 'recap-2027-02.pdf', 'Heures sup. : PDF téléchargé sur ordinateur');
 	await page.context().close();
 }
 
@@ -462,7 +462,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check(row.includes('+5 h') && row.includes('40 h prévues'), 'Heures sup. : E1 +5 h la semaine du 8 février');
 	check((await page.locator('tfoot').innerText()).replace(/\u00a0/g, ' ').includes('5 h'), 'Heures sup. : total du mois');
 	check(!(await page.locator('tbody').innerText()).includes('Gérant'), 'Heures sup. : le gérant n\'apparaît pas');
-	check((await page.locator('thead th').count()) === 6, 'Février 2027 : 4 semaines (+ employé et total)');
+	check((await page.locator('thead th').count()) === 9, 'Février 2027 : 4 semaines (+ employé, heures sup., congés, absences, maladie)');
 	await page.getByRole('tab', { name: 'Gare' }).click();
 	check(!(await page.getByText('E1 Centre').isVisible()), 'Heures sup. : onglet Gare sans E1');
 	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
@@ -470,7 +470,8 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.goto(`${APP}/heures?mois=2026-12`);
 	await page.getByRole('heading', { name: 'Décembre 2026' }).waitFor();
 	await page.getByText('Sem. 30/11 au 6/12').waitFor();
-	check((await page.locator('thead th').count()) === 6, 'Décembre 2026 : semaines du 30/11 au 21/12');
+	await page.getByText('Sem. 28/12 au 3/1').waitFor();
+	check((await page.locator('thead th').count()) === 10, 'Décembre 2026 : 5 semaines, du 30/11 au 28/12');
 	check(await page.getByRole('link', { name: 'Heures sup.' }).isVisible(), 'Menu : lien Heures sup. pour le gérant');
 	await page.context().close();
 	for (const who of ['R1', 'A', 'E1']) {
@@ -710,6 +711,21 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await g.getByText('Historique').waitFor();
 	check(await g.locator('.leave', { hasText: 'E2 Centre' }).filter({ hasText: 'Acceptée' }).count() === 1, 'Congés : le gérant voit la décision');
 	await g.screenshot({ path: `${OUT}/conges-gerant.png`, fullPage: true });
+	await g.goto(`${APP}/heures?mois=${iso(30).slice(0, 7)}`);
+	const recap = g.locator('tbody tr', { hasText: 'E2 Centre' });
+	await recap.waitFor();
+	const rtxt = (await recap.innerText()).replace(/\u00a0/g, ' ');
+	const nInMonth = [30, 31, 32].filter((n) => iso(n).slice(0, 7) === iso(30).slice(0, 7)).length;
+	check(rtxt.includes(`${nInMonth} j`) && rtxt.includes('Congé '), `Récap : congés de E2 au jour près (${rtxt.replace(/\n/g, ' / ')})`);
+	await g.getByLabel('Absences').uncheck();
+	await g.getByLabel('Maladie').uncheck();
+	await g.reload();
+	await recap.waitFor();
+	check(!(await g.getByLabel('Absences').isChecked()) && (await g.getByLabel('Congés').isChecked()), 'Récap : choix des colonnes retenu');
+	await g.screenshot({ path: `${OUT}/recap-mois.png`, fullPage: true });
+	const [dl] = await Promise.all([g.waitForEvent('download', { timeout: 15000 }), g.getByRole('button', { name: 'Imprimer / PDF' }).click()]);
+	await dl.saveAs(`${OUT}/recap-mois.pdf`);
+	check(dl.suggestedFilename().startsWith('recap-'), 'Récap : PDF téléchargé');
 	await g.context().close();
 	const e1 = await as('E1', 420);
 	await e1.goto(`${APP}/conges`);

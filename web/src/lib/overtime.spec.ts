@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { monthOvertime, monthWeeks, shiftMonth, monthLabel } from './overtime.js';
+import { dayList, monthColumns, monthOvertime, monthRecap, monthWeeks, shiftMonth, monthLabel } from './overtime.js';
 import type { PersonRow, Shift } from './rules.js';
 
 describe('monthWeeks', () => {
@@ -33,5 +33,39 @@ describe('monthOvertime', () => {
 		expect(rows[0].weeks).toEqual([5, 0]);
 		expect(rows[0].worked).toEqual([40, 3]);
 		expect(rows[0].total).toBe(5);
+	});
+});
+
+describe('récap de paie', () => {
+	const p = (id: string, base: number): PersonRow => ({ id, full_name: id, role: 'employe', home_site: 1, weekly_base: base, active: true });
+	const day = (person_id: string, d: string, kind: string): Shift =>
+		({ id: d + kind, person_id, day: d, slot: 1, kind, start_time: null, end_time: null, site_id: 1 }) as unknown as Shift;
+	const s = (person_id: string, d: string, start: string, end: string): Shift =>
+		({ id: d + start, person_id, day: d, slot: 1, kind: 'continu', start_time: start, end_time: end, site_id: 1 }) as Shift;
+	it('colonnes : toutes les semaines qui touchent le mois', () => {
+		expect(monthColumns('2026-12')).toEqual(['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28']);
+		expect(monthColumns('2027-02')).toEqual(['2027-02-01', '2027-02-08', '2027-02-15', '2027-02-22']);
+	});
+	it('congés au jour près dans le mois, heures sup. de la semaine à cheval reportées', () => {
+		const shifts = [
+			...['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'].map((d) => day('a', d, 'conge')),
+			day('a', '2026-11-30', 'maladie'),
+			day('a', '2026-12-03', 'maladie'),
+			day('a', '2026-12-10', 'absence'),
+			...['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-26'].map((d) => s('a', d, '09:00', '17:00'))
+		];
+		const [r] = monthRecap('2026-12', [p('a', 35)], shifts);
+		expect(r.days.conge).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31']);
+		expect(r.days.maladie).toEqual(['2026-12-03']);
+		expect(r.days.absence).toEqual(['2026-12-10']);
+		expect(r.overtime).toBe(5);
+		expect(r.weeks[4].counted).toBe(false);
+		const [j] = monthRecap('2027-01', [p('a', 35)], shifts);
+		expect(j.days.conge).toEqual(['2027-01-01', '2027-01-02', '2027-01-03']);
+	});
+	it('liste des jours', () => {
+		expect(dayList(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2026-12-03'])).toBe('3, 28 au 31');
+		expect(dayList(['2027-01-01', '2027-01-02'])).toBe('1er, 2');
+		expect(dayList([])).toBe('');
 	});
 });
