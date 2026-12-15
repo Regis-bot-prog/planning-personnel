@@ -40,4 +40,4 @@ export function weekTotals(shifts: TimedShift[], base: number, siteFilter: numbe
 
 /** Format français du prototype : « 7,5 h ». */
 export const formatHours = (h: number) =>
-	h.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' h';
+	h.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' h';

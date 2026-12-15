@@ -38,5 +38,7 @@ describe('totaux de la semaine', () => {
 	it('format français', () => {
 		expect(formatHours(7.5)).toBe('7,5 h');
 		expect(formatHours(40)).toBe('40 h');
+		expect(formatHours(3.75)).toBe('3,75 h');
+		expect(formatHours(11.75)).toBe('11,75 h');
 	});
 });
