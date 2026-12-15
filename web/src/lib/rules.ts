@@ -2,7 +2,10 @@
 // griser ce qui est interdit ; la base reste seule juge (elle refuse de toute façon).
 import type { Me } from './types.js';
 
-export type Kind = 'midi' | 'soir' | 'continu' | 'conge';
+export type Kind = 'midi' | 'soir' | 'continu' | 'conge' | 'absence' | 'maladie';
+
+/** Congé, absence ou maladie : journée entière, sans horaire ni point de vente. */
+export const isAllDay = (k: Kind | '' | null | undefined) => k === 'conge' || k === 'absence' || k === 'maladie';
 
 export interface Shift {
 	id: string;
@@ -41,7 +44,9 @@ export const TYPES: Record<Kind, { label: string; start: string; end: string }> 
 	midi: { label: 'Midi', start: '11:30', end: '15:00' },
 	soir: { label: 'Soir', start: '18:30', end: '23:00' },
 	continu: { label: 'Service continu', start: '09:00', end: '17:00' },
-	conge: { label: 'Congé', start: '', end: '' }
+	conge: { label: 'Congé', start: '', end: '' },
+	absence: { label: 'Absence', start: '', end: '' },
+	maladie: { label: 'Maladie', start: '', end: '' }
 };
 
 export const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '');
@@ -62,7 +67,7 @@ export function canEditShift(me: Me | null, person: PersonRow, s: Shift): boolea
 	if (!me) return false;
 	if (me.role === 'gerant') return true;
 	if (!canWrite(me)) return false;
-	return (s.site_id != null && mySites(me).includes(s.site_id)) || (s.kind === 'conge' && attachedAny(person, mySites(me)));
+	return (s.site_id != null && mySites(me).includes(s.site_id)) || (isAllDay(s.kind) && attachedAny(person, mySites(me)));
 }
 
 /**
@@ -73,7 +78,7 @@ export function canEditShift(me: Me | null, person: PersonRow, s: Shift): boolea
 export function canPlace(me: Me | null, person: PersonRow, dayShifts: Shift[]): boolean {
 	if (!canWrite(me)) return false;
 	if (me!.role === 'gerant' || attachedAny(person, mySites(me))) return true;
-	return !dayShifts.some((s) => s.kind === 'conge' || attachedTo(person, s.site_id));
+	return !dayShifts.some((s) => isAllDay(s.kind) || attachedTo(person, s.site_id));
 }
 
 const mins = (t: string) => {
@@ -84,14 +89,14 @@ const mins = (t: string) => {
 /** Vérifie une journée complète (services existants gardés + nouveaux). Renvoie un message ou null. */
 export function validateDay(list: { kind: Kind; start: string | null; end: string | null; site: number | null }[]): string | null {
 	if (list.length > 2) return '2 services maximum par jour.';
-	if (list.some((s) => s.kind === 'conge') && list.length > 1) return 'Un congé occupe toute la journée.';
+	if (list.some((s) => isAllDay(s.kind)) && list.length > 1) return 'Un congé, une absence ou une maladie occupe toute la journée.';
 	for (const s of list) {
-		if (s.kind === 'conge') continue;
+		if (isAllDay(s.kind)) continue;
 		if (!s.start || !s.end) return 'Renseignez le début et la fin de chaque service.';
 		if (s.start.slice(0, 5) === s.end.slice(0, 5)) return 'Le début et la fin doivent être différents.';
 		if (!s.site) return 'Choisissez le point de vente.';
 	}
-	if (list.length === 2 && list[0].kind !== 'conge' && list[1].kind !== 'conge') {
+	if (list.length === 2 && !isAllDay(list[0].kind) && !isAllDay(list[1].kind)) {
 		const iv = list.map((s) => {
 			const a = mins(s.start!);
 			let b = mins(s.end!);

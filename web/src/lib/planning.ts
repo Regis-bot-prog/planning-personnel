@@ -1,7 +1,7 @@
 import { supabase } from './supabase.js';
 import { auth } from './auth.svelte.js';
 import { addDays } from './week.js';
-import { canEditShift, canPlace, hhmm, type DraftShift, type PersonRow, type Shift } from './rules.js';
+import { canEditShift, canPlace, hhmm, isAllDay, type DraftShift, type PersonRow, type Shift } from './rules.js';
 import type { Me } from './types.js';
 
 export type WeekStatus = 'brouillon' | 'soumise' | 'publiee';
@@ -94,7 +94,7 @@ export async function saveDay(person: string, day: string, shifts: DraftShift[])
 	const { error } = await supabase.rpc('save_day', {
 		p_person: person,
 		p_day: day,
-		p_shifts: shifts.map((s) => (s.kind === 'conge' ? { kind: 'conge' } : { kind: s.kind, start: s.start, end: s.end, site: s.site }))
+		p_shifts: shifts.map((s) => (isAllDay(s.kind) ? { kind: s.kind } : { kind: s.kind, start: s.start, end: s.end, site: s.site }))
 	});
 	if (error) throw error;
 }
@@ -187,8 +187,8 @@ export async function copyWeek(
 				continue;
 			}
 			const list: DraftShift[] = src.map((s) =>
-				s.kind === 'conge'
-					? { kind: 'conge', start: '', end: '', site: null }
+				isAllDay(s.kind)
+					? { kind: s.kind, start: '', end: '', site: null }
 					: { kind: s.kind, start: hhmm(s.start_time), end: hhmm(s.end_time), site: s.site_id }
 			);
 			try {

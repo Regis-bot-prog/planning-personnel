@@ -3,7 +3,7 @@
 	import { auth } from './auth.svelte.js';
 	import { saveDay } from './planning.js';
 	import { frenchError } from './supabase.js';
-	import { TYPES, attachedTo, canEditShift, mySites, canPlace, hhmm, validateDay, type DraftShift, type Kind, type PersonRow, type Shift } from './rules.js';
+	import { TYPES, isAllDay, attachedTo, canEditShift, mySites, canPlace, hhmm, validateDay, type DraftShift, type Kind, type PersonRow, type Shift } from './rules.js';
 	import { DAYS, dayNum, longDay, mondayOf, weekDays } from './week.js';
 	import { clipboard } from './clipboard.svelte.js';
 
@@ -92,7 +92,7 @@
 
 	function setKind(b: Block, k: Kind | '') {
 		b.kind = k;
-		if (k && k !== 'conge') {
+		if (k && !isAllDay(k)) {
 			b.start = TYPES[k].start;
 			b.end = TYPES[k].end;
 		}
@@ -100,7 +100,7 @@
 
 	// Un responsable ne peut poser un congé qu'à ses propres employés.
 	const kindOptions = $derived(
-		(Object.keys(TYPES) as Kind[]).filter((k) => k !== 'conge' || !(isResp || isAsst) || mySites(me).some((x) => attachedTo(person, x)))
+		(Object.keys(TYPES) as Kind[]).filter((k) => !isAllDay(k) || !(isResp || isAsst) || mySites(me).some((x) => attachedTo(person, x)))
 	);
 
 	async function save(list: DraftShift[], copy = false) {
@@ -129,18 +129,18 @@
 	const filled = $derived(blocks.filter((b) => b.kind));
 	let copied = $state(false);
 	const clipText = (list: { kind: Kind; start: string; end: string; site: number | null }[]) =>
-		!list.length ? 'Aucun service' : list.map((b) => (b.kind === 'conge' ? 'Congé' : `${b.start}–${b.end}${b.site ? ' ' + auth.siteName(b.site) : ''}`)).join(' + ');
+		!list.length ? 'Aucun service' : list.map((b) => (isAllDay(b.kind) ? TYPES[b.kind as Kind].label : `${b.start}–${b.end}${b.site ? ' ' + auth.siteName(b.site) : ''}`)).join(' + ');
 	function copyDay() {
 		clipboard.value = {
 			from: `${person.full_name}, ${longDay(day)}`,
-			shifts: filled.map((b) => ({ kind: b.kind as Kind, start: b.start, end: b.end, site: b.kind === 'conge' ? null : b.site }))
+			shifts: filled.map((b) => ({ kind: b.kind as Kind, start: b.start, end: b.end, site: isAllDay(b.kind) ? null : b.site }))
 		};
 		copied = true;
 	}
 	function pasteDay() {
 		const clip = clipboard.value;
 		if (!clip) return;
-		const list = clip.shifts.some((s) => s.kind === 'conge') ? clip.shifts.filter((s) => s.kind === 'conge').slice(0, 1) : clip.shifts;
+		const list = clip.shifts.some((s) => isAllDay(s.kind)) ? clip.shifts.filter((s) => isAllDay(s.kind)).slice(0, 1) : clip.shifts;
 		error = '';
 		if (list.some((s) => !kindOptions.includes(s.kind))) return (error = 'Vous ne pouvez pas poser ce type de service à cette personne.');
 		if (list.length > blocks.length) return (error = `Il ne reste que ${blocks.length} service possible ce jour-là.`);
@@ -156,8 +156,8 @@
 		e.preventDefault();
 		let list: DraftShift[] = blocks
 			.filter((b) => b.kind)
-			.map((b) => ({ kind: b.kind as Kind, start: b.start, end: b.end, site: b.kind === 'conge' ? null : b.site }));
-		if (list.some((s) => s.kind === 'conge')) list = [{ kind: 'conge', start: '', end: '', site: null }];
+			.map((b) => ({ kind: b.kind as Kind, start: b.start, end: b.end, site: isAllDay(b.kind) ? null : b.site }));
+		{ const day = list.find((s) => isAllDay(s.kind)); if (day) list = [{ kind: day.kind, start: '', end: '', site: null }]; }
 		save(list, true);
 	}
 </script>
@@ -169,15 +169,15 @@
 	{#each readonly as s (s.id)}
 		<div class="ro">
 			<b>{TYPES[s.kind].label}</b>
-			{s.kind === 'conge' ? '· toute la journée' : `· ${hhmm(s.start_time)} – ${hhmm(s.end_time)} · ${auth.siteName(s.site_id)}`}
+			{isAllDay(s.kind) ? '· toute la journée' : `· ${hhmm(s.start_time)} – ${hhmm(s.end_time)} · ${auth.siteName(s.site_id)}`}
 			<br /><small>Service d'un autre point de vente : non modifiable.</small>
 		</div>
 	{/each}
 
 	{#if !placeable || slots === 0}
 		<p class="note" style="margin-top:12px">
-			{readonly.some((s) => s.kind === 'conge')
-				? 'Cette personne est en congé ce jour-là.'
+			{readonly.some((s) => isAllDay(s.kind))
+				? `Cette personne est en ${TYPES[readonly.find((s) => isAllDay(s.kind))!.kind].label.toLowerCase()} ce jour-là.`
 				: slots === 0
 					? 'La journée compte déjà 2 services.'
 					: 'Cette personne travaille ce jour-là dans son point de vente de rattachement : vous ne pouvez pas la placer chez vous.'}
@@ -201,7 +201,7 @@
 						<option value="">Aucun</option>
 						{#each kindOptions as k (k)}<option value={k}>{TYPES[k].label}</option>{/each}
 					</select>
-					{#if b.kind && b.kind !== 'conge'}
+					{#if b.kind && !isAllDay(b.kind)}
 						<div class="row">
 							<div><label class="f" for="st{i}">Début</label><input class="full" type="time" id="st{i}" required bind:value={b.start} /></div>
 							<div><label class="f" for="en{i}">Fin</label><input class="full" type="time" id="en{i}" required bind:value={b.end} /></div>

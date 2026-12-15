@@ -633,6 +633,30 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await a.context().close();
 }
 
+// --- Absence / maladie : heures manquantes (gérant seul)
+{
+	const g = await as('G');
+	await g.goto(`${APP}/tableau?semaine=2027-02-08`);
+	await g.getByRole('tab', { name: 'Centre-ville' }).click();
+	await g.getByText('E2 Centre').waitFor();
+	await g.getByRole('button', { name: 'E2 Centre, Lun' }).click();
+	check((await g.locator('#ty0 option').allInnerTexts()).includes('Maladie') && (await g.locator('#ty0 option').allInnerTexts()).includes('Absence'), 'Choix : Absence et Maladie proposés');
+	await g.locator('#ty0').selectOption('maladie');
+	await g.getByRole('button', { name: 'Enregistrer' }).click();
+	await g.waitForTimeout(800);
+	check((await cellText(g, 'E2 Centre', 0)).includes('Maladie'), 'Maladie affichée dans la case');
+	const tot = (await g.locator('tbody tr', { hasText: 'E2 Centre' }).locator('td').last().innerText()).replace(/\u00a0/g, ' ');
+	check(tot.includes('30 h manquantes'), 'Gérant : heures manquantes affichées (' + tot.replace(/\n/g, ' / ') + ')');
+	await g.screenshot({ path: `${OUT}/heures-manquantes.png`, fullPage: true });
+	await g.context().close();
+	const r = await as('R1');
+	await r.goto(`${APP}/tableau?semaine=2027-02-08`);
+	await r.getByText('E2 Centre').waitFor();
+	await r.waitForTimeout(500);
+	check(!(await r.locator('tbody tr', { hasText: 'E2 Centre' }).innerText()).includes('manquantes'), 'Resp : ne voit pas les heures manquantes');
+	await r.context().close();
+}
+
 await browser.close();
 console.log(failures ? `== ${failures} échec(s)` : '== tout est passé');
 process.exit(failures ? 1 : 0);

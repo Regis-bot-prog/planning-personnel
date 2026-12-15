@@ -97,3 +97,5 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .legend-changed{outline:2px solid #e8590c;background:#fff4e6;padding:0 4px;border-radius:3px}
 .cycle.hidden-cycle{background:transparent;color:var(--mute);outline:1px dashed var(--mute);text-decoration:line-through}
 .cycle-toggle{display:flex;justify-content:center;align-items:center;gap:6px;margin:-4px 0 8px;font-size:13px;color:var(--mute)}
+.t-absence{background:#ffe0b2;color:#8a4b00}.t-maladie{background:#cfe8fc;color:#0b4f82}
+.missing{color:#b45309}

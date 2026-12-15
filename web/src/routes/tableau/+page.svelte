@@ -4,7 +4,7 @@
 	import { statusLabel, copyWeek, loadWeek, loadPublished, rejectChanges, setWeekCycle, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, addDays, cycleOf, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
-	import { canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
+	import { TYPES, isAllDay, canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
 	import { frenchError } from '#lib/supabase.js';
 	import WeekNav from '#lib/WeekNav.svelte';
 	import NotifyBanner from '#lib/NotifyBanner.svelte';
@@ -69,6 +69,11 @@
 	const of = (p: PersonRow, day: string) => shifts.filter((s) => s.person_id === p.id && s.day === day);
 	const timed = (list: Shift[]) => list.map((s) => ({ start: s.start_time, end: s.end_time, site: s.site_id }));
 	const totalsOf = (p: PersonRow) => weekTotals(timed(shifts.filter((s) => s.person_id === p.id)), p.weekly_base, filter);
+	// Gérant seul : heures manquantes sur la semaine quand il y a une absence ou une maladie.
+	const missingOf = (p: PersonRow) =>
+		isGerant && p.role !== 'gerant' && shifts.some((s) => s.person_id === p.id && (s.kind === 'absence' || s.kind === 'maladie'))
+			? Math.max(0, p.weekly_base - totalsOf(p).all)
+			: 0;
 	// Total cumulé des employés affichés (hors gérant), visible du gérant seulement.
 	const teamTotal = $derived.by(() => {
 		const list = rows.filter((p) => p.role !== 'gerant').map(totalsOf);
@@ -212,7 +217,7 @@
 				return {
 					name: p.full_name,
 					sub: p.role === 'gerant' ? 'Gérant' : `${sitesOf(p)}\nbase ${formatHours(p.weekly_base)}`,
-					cells: days.map((d) => of(p, d).map((s) => ({ text: cellText(s) + (s.site_id ? `\n${auth.siteName(s.site_id)}` : ''), kind: s.kind, other: filter != null && s.kind !== 'conge' && s.site_id !== filter }))),
+					cells: days.map((d) => of(p, d).map((s) => ({ text: cellText(s) + (s.site_id ? `\n${auth.siteName(s.site_id)}` : ''), kind: s.kind, other: filter != null && !isAllDay(s.kind) && s.site_id !== filter }))),
 					total:
 						formatHours(t.shown) +
 						(filter != null && t.all !== t.shown ? `\n${formatHours(t.all)} au total` : '') +
@@ -239,7 +244,7 @@
 	const sitesOf = (p: PersonRow) => [p.home_site, p.second_site].filter((x) => x != null).map((x) => auth.siteName(x)).join(' + ');
 	const today = todayParis();
 	const cellText = (s: Shift) =>
-		s.kind === 'conge' ? 'Congé' : `${hhmm(s.start_time)}–${hhmm(s.end_time)}`;
+		isAllDay(s.kind) ? TYPES[s.kind].label : `${hhmm(s.start_time)}–${hhmm(s.end_time)}`;
 </script>
 
 <NotifyBanner />
@@ -341,7 +346,7 @@
 									onclick={() => (editing = { person: p, day: d })}
 								>
 									{#each shown as s (s.id)}
-										<span class="sv t-{s.kind}" class:other={filter != null && s.site_id !== filter && s.kind !== 'conge'}>
+										<span class="sv t-{s.kind}" class:other={filter != null && s.site_id !== filter && !isAllDay(s.kind)}>
 											{cellText(s)}{#if s.site_id}<br />{auth.siteName(s.site_id)}{/if}
 										</span>
 									{:else}
@@ -355,6 +360,7 @@
 							{formatHours(t.shown)}
 							{#if filter != null && t.all !== t.shown}<br /><small class="note">{formatHours(t.all)} au total</small>{/if}
 							{#if p.role !== 'gerant' && t.overtime > 0}<br /><b class="ot">+{formatHours(t.overtime)} sup.</b>{/if}
+							{#if missingOf(p) > 0}<br /><b class="missing">−{formatHours(missingOf(p))} manquantes</b>{/if}
 						</td>
 					</tr>
 				{:else}

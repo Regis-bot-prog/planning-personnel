@@ -4,7 +4,7 @@
 	import { loadMine, watchChanges, type WeekRow } from '#lib/planning.js';
 	import { formatHours, shiftHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, dayMonth, todayParis, weekDays, weekFromParam } from '#lib/week.js';
-	import { TYPES, hhmm, type Shift } from '#lib/rules.js';
+	import { TYPES, hhmm, isAllDay, type Shift } from '#lib/rules.js';
 	import WeekNav from '#lib/WeekNav.svelte';
 	import NotifyBanner from '#lib/NotifyBanner.svelte';
 
@@ -35,7 +35,7 @@
 	const published = $derived((data?.weeks ?? []).some((w) => w.published_at != null));
 	const today = todayParis();
 
-	const time = (s: Shift) => (s.kind === 'conge' ? 'Toute la journée' : `${hhmm(s.start_time)} – ${hhmm(s.end_time)}`);
+	const time = (s: Shift) => (isAllDay(s.kind) ? 'Toute la journée' : `${hhmm(s.start_time)} – ${hhmm(s.end_time)}`);
 </script>
 
 <NotifyBanner />
@@ -55,7 +55,7 @@
 					{#each list as s (s.id)}
 						<div class="sh t-{s.kind}">
 							<b>{TYPES[s.kind].label}</b>
-							<span>{time(s)}{s.site_id ? ' · ' + auth.siteName(s.site_id) : ''}{s.kind !== 'conge' ? ' · ' + formatHours(shiftHours({ start: s.start_time, end: s.end_time, site: s.site_id })) : ''}</span>
+							<span>{time(s)}{s.site_id ? ' · ' + auth.siteName(s.site_id) : ''}{!isAllDay(s.kind) ? ' · ' + formatHours(shiftHours({ start: s.start_time, end: s.end_time, site: s.site_id })) : ''}</span>
 						</div>
 					{/each}
 					{#if list.length === 2 && list[0].end_time && list[1].start_time}

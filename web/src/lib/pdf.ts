@@ -14,7 +14,9 @@ const FILL: Record<Kind, [number, number, number]> = {
 	midi: [253, 233, 184],
 	soir: [220, 216, 250],
 	continu: [227, 232, 238],
-	conge: [249, 214, 220]
+	conge: [249, 214, 220],
+	absence: [255, 224, 178],
+	maladie: [207, 232, 252]
 };
 
 // Service dans un autre établissement que celui du planning imprimé.
