@@ -176,7 +176,7 @@
 			if (action === 'copy') {
 				const r = await copyWeek(me, rows, shifts, monday, copySource);
 				const pl = (n: number, w: string) => `${n} journée${n > 1 ? 's' : ''} ${w}${n > 1 ? 's' : ''}`;
-				const parts = [r.copied && pl(r.copied, 'recopiée'), r.cleared && pl(r.cleared, 'vidée'), r.kept && `${pl(r.kept, 'laissée')} (congé, absence, maladie ou autre point de vente)`].filter(Boolean);
+				const parts = [r.copied && pl(r.copied, 'recopiée'), r.cleared && pl(r.cleared, 'vidée'), r.kept && `${pl(r.kept, 'laissée')} (service d'un autre point de vente)`].filter(Boolean);
 				info = parts.length ? parts.join(', ') + '.' : 'Rien à changer : la semaine est déjà identique pour les personnes affichées.';
 				if (r.failed.length) error = `Non recopié : ${r.failed.map(frenchError).join(' ; ')}`;
 				await load();
@@ -416,7 +416,7 @@
 				</select><br />
 				Ses services seront recopiés dans la {weekTitle(monday).toLowerCase()}{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''}, jour par jour (lundi sur lundi, etc.).
 				<b>La semaine affichée sera remplacée</b> : les services déjà prévus sont écrasés, et un jour vide dans la semaine recopiée sera vidé ici.
-				Les congés, absences et maladies déjà posés restent en place (ils ne sont pas recopiés non plus).
+				Congés, absences et maladies compris.
 				{#if statusSites.some((s) => statusOf(s.id) === 'publiee')}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés concernés déjà invités seront prévenus des ajouts.{/if}
 			{:else if confirm.action === 'reject'}
 				Refuser les modifications de la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Le planning revient exactement à la version que vous aviez publiée. Les employés ne voient aucun changement et ne reçoivent rien.
