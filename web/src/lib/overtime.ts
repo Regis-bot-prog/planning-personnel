@@ -146,3 +146,50 @@ export function dayList(days: string[]): string {
 	}
 	return parts.join(', ');
 }
+
+// --- Libellés lisibles pour le comptable : « le 4/12 et le 5/12 », « du 7/12 au 13/12 ».
+const dm = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
+type Seg = [string, string];
+
+/** Jours consécutifs regroupés en périodes [début, fin]. */
+function runs(days: string[]): Seg[] {
+	const out: Seg[] = [];
+	for (const d of [...new Set(days)].sort()) {
+		const last = out[out.length - 1];
+		if (last && addDays(last[1], 1) === d) last[1] = d;
+		else out.push([d, d]);
+	}
+	return out;
+}
+
+/** « le 5/12 », « le 4/12 et le 5/12 », « du 7/12 au 13/12 et le 20/12 ». */
+export function dateText(segs: Seg[]): string {
+	const parts: string[] = [];
+	for (const [a, b] of segs) {
+		if (a === b) parts.push(`le ${dm(a)}`);
+		else if (addDays(a, 1) === b) parts.push(`le ${dm(a)}`, `le ${dm(b)}`);
+		else parts.push(`du ${dm(a)} au ${dm(b)}`);
+	}
+	return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} et ${parts[parts.length - 1]}`;
+}
+
+export const countText = (n: number) => `${String(n).replace('.', ',')} ${n > 1 ? 'jours' : 'jour'}`;
+
+/** Périodes d'une semaine (semaine complète de congé = lundi au dimanche). */
+export function weekSegs(w: RecapWeek, k: DayKind): Seg[] {
+	return k === 'conge' && w.fullWeek ? [[w.monday, addDays(w.monday, 6)]] : runs(w.days[k]);
+}
+
+/** Périodes du mois pour la colonne récapitulative (semaines complètes comptées ailleurs exclues). */
+export function rowSegs(r: RecapRow, k: DayKind): Seg[] {
+	const segs: Seg[] = [];
+	for (const w of r.weeks) {
+		if (!w.days[k].length || (k === 'conge' && w.fullWeek && !w.congeCount)) continue;
+		for (const s of weekSegs(w, k)) {
+			const last = segs[segs.length - 1];
+			if (last && addDays(last[1], 1) === s[0] && !(k === 'conge' && w.fullWeek)) last[1] = s[1];
+			else segs.push([...s]);
+		}
+	}
+	return segs;
+}

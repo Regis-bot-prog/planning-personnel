@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayList, monthColumns, workDays, monthOvertime, monthRecap, monthWeeks, shiftMonth, monthLabel } from './overtime.js';
+import { countText, dateText, dayList, monthColumns, workDays, monthOvertime, monthRecap, monthWeeks, shiftMonth, monthLabel } from './overtime.js';
 import type { PersonRow, Shift } from './rules.js';
 
 describe('monthWeeks', () => {
@@ -96,5 +96,16 @@ describe('semaine complète de congé', () => {
 	it('quelques jours seulement : au jour près', () => {
 		const [r] = monthRecap('2026-12', [p('a', 12)], week('2026-12-07').slice(0, 2).map((d) => day('a', d)));
 		expect(r.congeCount).toBe(2);
+	});
+});
+
+describe('libellés du récap', () => {
+	it('dates lisibles', () => {
+		expect(dateText([['2026-12-05', '2026-12-05']])).toBe('le 5/12');
+		expect(dateText([['2026-12-04', '2026-12-05']])).toBe('le 4/12 et le 5/12');
+		expect(dateText([['2026-12-07', '2026-12-13']])).toBe('du 7/12 au 13/12');
+		expect(dateText([['2026-12-01', '2026-12-01'], ['2026-12-07', '2026-12-09'], ['2026-12-20', '2026-12-20']])).toBe('le 1/12, du 7/12 au 9/12 et le 20/12');
+		expect(countText(1)).toBe('1 jour');
+		expect(countText(5)).toBe('5 jours');
 	});
 });

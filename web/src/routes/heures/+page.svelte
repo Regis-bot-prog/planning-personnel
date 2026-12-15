@@ -4,7 +4,7 @@
 	import { auth } from '#lib/auth.svelte.js';
 	import { loadRange, watchChanges } from '#lib/planning.js';
 	import { formatHours } from '#lib/hours.js';
-	import { DAY_KINDS, dayList, monthColumns, monthLabel, monthRecap, shiftMonth, type DayKind, type RecapRow, type RecapWeek } from '#lib/overtime.js';
+	import { DAY_KINDS, countText, dateText, monthColumns, rowSegs, weekSegs, monthLabel, monthRecap, shiftMonth, type DayKind, type RecapRow, type RecapWeek } from '#lib/overtime.js';
 	import { addDays, dayMonth, todayParis } from '#lib/week.js';
 	import { attachedTo, type PersonRow, type Shift } from '#lib/rules.js';
 	import { frenchError } from '#lib/supabase.js';
@@ -49,12 +49,12 @@
 	const daySum = (k: DayKind) => rows.reduce((t, r) => t + countOf(r, k), 0);
 	const jours = (n: number) => `${String(n).replace('.', ',')} j`;
 	const weekDaysText = (w: RecapWeek, k: DayKind) =>
-		k === 'conge' && w.fullWeek
-			? w.congeCount ? `Congé semaine complète (${jours(w.congeCount)})` : `Congé semaine complète, compté en ${nextMonthName}`
-			: `${KIND_SHORT[k]} ${dayList(w.days[k])}`;
+		`${KIND_SHORT[k]} ${dateText(weekSegs(w, k))}` +
+		(k === 'conge' && w.fullWeek ? (w.congeCount ? ` (${countText(w.congeCount)})` : `, compté en ${nextMonthName}`) : '');
+	const rowText = (r: RecapRow, k: DayKind) => `${countText(countOf(r, k))} ${dateText(rowSegs(r, k))}`;
 
 	const KIND_LABEL: Record<DayKind, string> = { conge: 'Congés', absence: 'Absences', maladie: 'Maladie' };
-	const KIND_SHORT: Record<DayKind, string> = { conge: 'Congé', absence: 'Absence', maladie: 'Maladie' };
+	const KIND_SHORT: Record<DayKind, string> = { conge: 'CP', absence: 'Absence', maladie: 'Maladie' };
 
 	// Colonnes à imprimer (retenues sur cet appareil), pour ne pas renvoyer deux fois la même chose au comptable.
 	type Col = 'weeks' | 'overtime' | DayKind;
@@ -111,13 +111,13 @@
 				const line = [`${r.person.full_name}\n${sitesOf(r.person)} · base ${formatHours(r.person.weekly_base)}`];
 				line.push(...wIdx.map((i) => pdfWeek(r.weeks[i])));
 				if (has('overtime')) line.push(formatHours(r.overtime));
-				for (const k of DAY_KINDS) if (has(k)) line.push(r.days[k].length ? `${jours(countOf(r, k))}\n${dayList(r.days[k])}` : '–');
+				for (const k of DAY_KINDS) if (has(k)) line.push(countOf(r, k) ? rowText(r, k) : '–');
 				return line;
 			});
 			const foot = ['Total'];
 			foot.push(...wIdx.map((i) => formatHours(weekSum(i))));
 			if (has('overtime')) foot.push(formatHours(grand));
-			for (const k of DAY_KINDS) if (has(k)) foot.push(jours(daySum(k)));
+			for (const k of DAY_KINDS) if (has(k)) foot.push(countText(daySum(k)));
 			const blob = await tablePdf(
 				`Récap du mois · ${monthLabel(month)}`,
 				`${site != null ? auth.siteName(site) : 'Tous les points de vente'} · d'après le planning · heures sup. : semaines terminées dans le mois · congés, absences, maladie : jours du mois`,
@@ -210,7 +210,7 @@
 							<td><b class:ot={r.overtime > 0}>{formatHours(r.overtime)}</b></td>
 							{#each DAY_KINDS as k (k)}
 								<td>
-									{#if r.days[k].length}<b>{jours(countOf(r, k))}</b><br /><small>{dayList(r.days[k])}</small>{:else}<span style="color:var(--mute)">–</span>{/if}
+									{#if countOf(r, k)}<b>{countText(countOf(r, k))}</b><br /><small>{dateText(rowSegs(r, k))}</small>{:else}<span style="color:var(--mute)">–</span>{/if}
 								</td>
 							{/each}
 						</tr>
@@ -221,7 +221,7 @@
 						<th>Total</th>
 						{#each mondays as m, i (m)}<th>{formatHours(weekSum(i))}</th>{/each}
 						<th>{formatHours(grand)}</th>
-						{#each DAY_KINDS as k (k)}<th>{jours(daySum(k))}</th>{/each}
+						{#each DAY_KINDS as k (k)}<th>{countText(daySum(k))}</th>{/each}
 					</tr>
 				</tfoot>
 			</table>

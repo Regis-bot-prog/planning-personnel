@@ -469,8 +469,8 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.screenshot({ path: `${OUT}/heures-sup.png`, fullPage: true });
 	await page.goto(`${APP}/heures?mois=2026-12`);
 	await page.getByRole('heading', { name: 'Décembre 2026' }).waitFor();
-	await page.getByText('Sem. 30/11 au 6/12').waitFor();
-	await page.getByText('Sem. 28/12 au 3/1').waitFor();
+	await page.locator('thead th', { hasText: 'Sem. 30/11 au 6/12' }).waitFor({ timeout: 20000 });
+	await page.locator('thead th', { hasText: 'Sem. 28/12 au 3/1' }).waitFor();
 	check((await page.locator('thead th').count()) === 10, 'Décembre 2026 : 5 semaines, du 30/11 au 28/12');
 	check(await page.getByRole('link', { name: 'Heures sup.' }).isVisible(), 'Menu : lien Heures sup. pour le gérant');
 	await page.context().close();
@@ -716,7 +716,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await recap.waitFor();
 	const rtxt = (await recap.innerText()).replace(/\u00a0/g, ' ');
 	const nInMonth = [30, 31, 32].filter((n) => iso(n).slice(0, 7) === iso(30).slice(0, 7)).length;
-	check(rtxt.includes(`${nInMonth} j`) && rtxt.includes('Congé '), `Récap : congés de E2 au jour près (${rtxt.replace(/\n/g, ' / ')})`);
+	check(rtxt.includes(`${nInMonth} jour`) && rtxt.includes('CP le '), `Récap : congés de E2 au jour près (${rtxt.replace(/\n/g, ' / ')})`);
 	await g.getByLabel('Absences').uncheck();
 	await g.getByLabel('Maladie').uncheck();
 	await g.reload();
@@ -756,7 +756,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const r = g.locator('tbody tr', { hasText: 'E1 Centre' });
 	await r.waitFor();
 	const txt = (await r.innerText()).replace(/\u00a0/g, ' ');
-	check(txt.includes('semaine complète (5 j)'), 'Récap : semaine complète de congé = 5 jours pour 35 h (' + txt.replace(/\n/g, ' / ') + ')');
+	check(txt.includes('CP du 1/3 au 7/3 (5 jours)') && txt.includes('5 jours\ndu 1/3 au 7/3'), 'Récap : semaine complète de congé = 5 jours pour 35 h (' + txt.replace(/\n/g, ' / ') + ')');
 	await g.screenshot({ path: `${OUT}/recap-semaine-conge.png`, fullPage: true });
 	await g.goto(`${APP}/heures?mois=2026-12`);
 	await g.locator('tbody tr').first().waitFor();
