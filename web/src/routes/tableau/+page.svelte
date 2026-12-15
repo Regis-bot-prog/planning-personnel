@@ -115,7 +115,7 @@
 	const cycleSite = $derived(filter != null && auth.sites.find((s) => s.id === filter)?.show_cycle ? filter : null);
 	const cycleHidden = $derived(cycleSite != null && !!weekOf(cycleSite)?.hide_cycle);
 	// Gérant, ou assistant pour ses points de vente.
-	const canCycle = $derived(cycleSite != null && !auth.viewing && (isGerant || (isAsst && mySites(me).includes(cycleSite))));
+	const canCycle = $derived(cycleSite != null && (isGerant || (isAsst && mySites(me).includes(cycleSite))));
 	async function toggleCycle(show: boolean) {
 		if (cycleSite == null) return;
 		error = '';
@@ -246,7 +246,7 @@
 <WeekNav {monday} cycle={cycleSite != null && (canCycle || !cycleHidden)} cycleHidden={canCycle && cycleHidden} />
 {#if canCycle}
 	<label class="cycle-toggle noprint">
-		<input type="checkbox" checked={!cycleHidden} onchange={(e) => toggleCycle(e.currentTarget.checked)} />
+		<input type="checkbox" checked={!cycleHidden} disabled={!!auth.viewing} onchange={(e) => toggleCycle(e.currentTarget.checked)} />
 		Montrer {cycleOf(monday)} au personnel cette semaine
 	</label>
 {/if}
