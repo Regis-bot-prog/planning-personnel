@@ -62,16 +62,17 @@
 	const KIND_SHORT: Record<DayKind, string> = { conge: 'CP', absence: 'Absence', maladie: 'Maladie' };
 
 	// Colonnes à imprimer (retenues sur cet appareil), pour ne pas renvoyer deux fois la même chose au comptable.
-	type Col = 'weeks' | 'overtime' | DayKind;
+	type Col = 'weeks' | 'overtime' | DayKind | 'total';
 	const COLS: { key: Col; label: string }[] = [
 		{ key: 'weeks', label: 'Détail par semaine' },
 		{ key: 'overtime', label: 'Heures sup. du mois' },
 		{ key: 'conge', label: 'Congés' },
 		{ key: 'absence', label: 'Absences' },
-		{ key: 'maladie', label: 'Maladie' }
+		{ key: 'maladie', label: 'Maladie' },
+		{ key: 'total', label: 'Ligne Total' }
 	];
 	const COLS_KEY = 'recap-colonnes';
-	let printCols = $state<Col[]>(COLS.map((c) => c.key));
+	let printCols = $state<Col[]>(COLS.map((c) => c.key).filter((k) => k !== 'total')); // la ligne Total ne part pas au comptable par défaut
 	try {
 		const saved = JSON.parse(localStorage.getItem(COLS_KEY) ?? 'null');
 		if (Array.isArray(saved)) printCols = COLS.map((c) => c.key).filter((k) => saved.includes(k));
@@ -99,7 +100,7 @@
 	}
 
 	async function printOrPdf() {
-		if (!printCols.length) {
+		if (!printCols.some((k) => k !== 'total')) {
 			error = 'Cochez au moins une colonne à imprimer.';
 			return;
 		}
@@ -128,7 +129,7 @@
 				`${site != null ? auth.siteName(site) : 'Tous les points de vente'} · d'après le planning · heures sup. : semaines terminées dans le mois · congés, absences, maladie : jours du mois`,
 				head,
 				body,
-				foot
+				has('total') ? foot : undefined
 			);
 			const saved = await shareOrDownload(blob, `recap-${month}.pdf`);
 			if (saved) info = 'PDF téléchargé : ouvrez-le (dossier Téléchargements) pour l\'imprimer.';
