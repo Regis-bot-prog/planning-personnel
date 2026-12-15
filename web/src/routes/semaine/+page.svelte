@@ -39,7 +39,7 @@
 </script>
 
 <NotifyBanner />
-<WeekNav {monday} cycle={!!auth.sites.find((s) => s.id === auth.me?.home_site)?.show_cycle} />
+<WeekNav {monday} cycle={!!auth.sites.find((s) => s.id === auth.me?.home_site)?.show_cycle && !(data?.weeks ?? []).find((w) => w.site_id === auth.me?.home_site)?.hide_cycle} />
 {#if error}<p class="err" role="alert">{error}</p>{/if}
 
 {#if data}

@@ -601,6 +601,35 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.context().close();
 }
 
+// --- Cycle S1 à S4 masqué au personnel une semaine donnée
+{
+	const g = await as('G');
+	await g.goto(`${APP}/tableau?semaine=${W}`);
+	await g.getByRole('tab', { name: 'Centre-ville' }).click();
+	await g.getByText('E1 Centre').waitFor();
+	const box = g.getByLabel(/au personnel cette semaine/);
+	check(await box.isChecked(), 'Cycle : montré au personnel par défaut');
+	await box.uncheck();
+	await g.waitForTimeout(800);
+	check(await g.locator('.cycle.hidden-cycle').isVisible(), 'Cycle : le gérant le voit barré quand il est masqué');
+	await g.screenshot({ path: `${OUT}/cycle-masque.png` });
+	await g.context().close();
+	const e = await as('E1');
+	await e.goto(`${APP}/semaine?semaine=${W}`);
+	await e.getByText('Repos').first().waitFor();
+	check((await e.locator('.cycle').count()) === 0, 'Cycle masqué : l’employé ne le voit pas');
+	await e.goto(`${APP}/semaine?semaine=2026-12-21`);
+	await e.waitForTimeout(800);
+	check((await e.locator('.cycle').count()) === 1, 'Cycle : toujours visible les autres semaines');
+	await e.context().close();
+	const a = await as('A');
+	await a.goto(`${APP}/tableau?semaine=${W}`);
+	await a.getByRole('tab', { name: 'Centre-ville' }).click();
+	await a.getByText('E1 Centre').waitFor();
+	check((await a.locator('.cycle').count()) === 0, 'Cycle masqué : l’assistant ne le voit pas');
+	await a.context().close();
+}
+
 await browser.close();
 console.log(failures ? `== ${failures} échec(s)` : '== tout est passé');
 process.exit(failures ? 1 : 0);

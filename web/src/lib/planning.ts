@@ -13,6 +13,8 @@ export interface WeekRow {
 	published_at: string | null;
 	/** Le gérant modifie cette semaine publiée : les autres voient la version publiée. */
 	gerant_editing?: boolean;
+	/** Cycle S1 à S4 masqué au personnel cette semaine (choix du gérant). */
+	hide_cycle?: boolean;
 }
 
 export interface WeekData {
@@ -38,7 +40,7 @@ export async function loadWeek(monday: string): Promise<WeekData> {
 			.lte('day', addDays(monday, 6))
 			.order('start_time', { ascending: true, nullsFirst: true }),
 		supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active').order('full_name'),
-		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at, gerant_editing').eq('monday', monday)
+		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at, gerant_editing, hide_cycle').eq('monday', monday)
 	]);
 	const err = s.error ?? p.error ?? w.error;
 	if (err) throw err;
@@ -80,7 +82,7 @@ export async function loadMine(monday: string): Promise<{ shifts: Shift[]; weeks
 			.gte('day', monday)
 			.lte('day', addDays(monday, 6))
 			.order('start_time', { ascending: true, nullsFirst: true }),
-		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at').eq('monday', monday)
+		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at, hide_cycle').eq('monday', monday)
 	]);
 	const err = s.error ?? w.error;
 	if (err) throw err;
@@ -234,5 +236,11 @@ export async function loadPublished(monday: string): Promise<(Shift & { pub_site
 /** Gérant : refuse les modifications en attente, le planning revient à la version publiée. */
 export async function rejectChanges(site: number, monday: string) {
 	const { error } = await supabase.rpc('reject_changes', { p_site: site, p_monday: monday });
+	if (error) throw error;
+}
+
+/** Gérant : montrer ou non le cycle S1 à S4 au personnel pour une semaine et un point de vente. */
+export async function setWeekCycle(site: number, monday: string, show: boolean) {
+	const { error } = await supabase.rpc('set_week_cycle', { p_site: site, p_monday: monday, p_show: show });
 	if (error) throw error;
 }

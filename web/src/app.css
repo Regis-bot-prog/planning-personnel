@@ -95,3 +95,5 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .grid td.c.changed{outline:2px solid #e8590c;outline-offset:-2px;background:#fff4e6}
 .grid td.c.changed .was{display:block;margin-top:3px;font-size:11px;color:#a63c06}
 .legend-changed{outline:2px solid #e8590c;background:#fff4e6;padding:0 4px;border-radius:3px}
+.cycle.hidden-cycle{background:transparent;color:var(--mute);outline:1px dashed var(--mute);text-decoration:line-through}
+.cycle-toggle{display:flex;justify-content:center;align-items:center;gap:6px;margin:-4px 0 8px;font-size:13px;color:var(--mute)}

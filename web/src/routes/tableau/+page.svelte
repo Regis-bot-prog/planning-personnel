@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { statusLabel, copyWeek, loadWeek, loadPublished, rejectChanges, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
+	import { statusLabel, copyWeek, loadWeek, loadPublished, rejectChanges, setWeekCycle, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, addDays, cycleOf, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
 	import { canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
@@ -110,6 +110,21 @@
 
 	// Édition
 	let editing = $state<{ person: PersonRow; day: string } | null>(null);
+	// Cycle S1 à S4 de l'onglet : affiché si le point de vente l'utilise, et pour le personnel
+	// seulement si le gérant ne l'a pas masqué cette semaine.
+	const cycleSite = $derived(filter != null && auth.sites.find((s) => s.id === filter)?.show_cycle ? filter : null);
+	const cycleHidden = $derived(cycleSite != null && !!weekOf(cycleSite)?.hide_cycle);
+	async function toggleCycle(show: boolean) {
+		if (cycleSite == null) return;
+		error = '';
+		try {
+			await setWeekCycle(cycleSite, monday, show);
+			await load();
+		} catch (e) {
+			error = frenchError((e as Error).message);
+		}
+	}
+
 	// Responsable / assistant : semaine verrouillée pendant que le gérant la modifie.
 	const lockedSite = (site: number | null) => !isGerant && site != null && !!weekOf(site)?.gerant_editing;
 	function clickable(p: PersonRow, day: string) {
@@ -204,7 +219,7 @@
 			});
 			const where = filter != null ? auth.siteName(filter) : 'Tous les points de vente';
 			const blob = await weekPdf(
-				`Planning · ${weekTitle(monday)}${filter != null && auth.sites.find((s) => s.id === filter)?.show_cycle ? ' · ' + cycleOf(monday) : ''}`,
+				`Planning · ${weekTitle(monday)}${cycleSite != null && !cycleHidden ? ' · ' + cycleOf(monday) : ''}`,
 				where,
 				['Employé', ...days.map((d, i) => `${DAYS[i]} ${dayNum(d)}`), 'Total'],
 				pdfRows,
@@ -226,7 +241,13 @@
 </script>
 
 <NotifyBanner />
-<WeekNav {monday} cycle={filter != null && !!auth.sites.find((s) => s.id === filter)?.show_cycle} />
+<WeekNav {monday} cycle={cycleSite != null && (isGerant || !cycleHidden)} cycleHidden={isGerant && cycleHidden} />
+{#if isGerant && cycleSite != null}
+	<label class="cycle-toggle noprint">
+		<input type="checkbox" checked={!cycleHidden} onchange={(e) => toggleCycle(e.currentTarget.checked)} />
+		Montrer {cycleOf(monday)} au personnel cette semaine
+	</label>
+{/if}
 {#if filter != null && data?.shifts.some((s) => s.site_id != null && s.site_id !== filter && rows.some((p) => p.id === s.person_id))}
 	{#if !isGerant && statusSites.some((s) => weekOf(s.id)?.gerant_editing)}
 	<p class="note noprint">Le gérant est en train de modifier cette semaine pour {statusSites.filter((s) => weekOf(s.id)?.gerant_editing).map((s) => s.name).join(', ')} : vous voyez la version publiée, et vous verrez ses changements quand il les aura validés. En attendant, ce planning ne peut pas être modifié.</p>
