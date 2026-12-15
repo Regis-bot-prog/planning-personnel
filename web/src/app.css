@@ -105,3 +105,4 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .otable td.later{background:#f7f8fa}
 .otable small.dk{display:inline-block;margin-top:2px;padding:1px 5px;border-radius:5px}
 .wk{margin:10px 0 4px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px}
+.cols .weeks-pick{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px 16px;padding-left:22px;font-size:14px}

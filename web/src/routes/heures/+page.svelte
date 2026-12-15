@@ -36,6 +36,7 @@
 	}
 	$effect(() => {
 		load(month);
+		weekPick = {};
 	});
 	$effect(() => watchChanges(() => load()));
 
@@ -72,6 +73,10 @@
 	} catch {
 		/* réglage par défaut */
 	}
+	// Semaines à imprimer : par défaut, celles qui se terminent dans le mois (la dernière, à cheval,
+	// sera envoyée avec le mois suivant). Choix propre à chaque mois, non retenu.
+	let weekPick = $state<Record<string, boolean>>({});
+	const weekOn = (m: string) => weekPick[m] ?? addDays(m, 6).slice(0, 7) === month;
 	function toggleCol(k: Col, on: boolean) {
 		printCols = COLS.map((c) => c.key).filter((x) => (x === k ? on : printCols.includes(x)));
 		localStorage.setItem(COLS_KEY, JSON.stringify(printCols));
@@ -98,18 +103,19 @@
 		try {
 			const has = (k: Col) => printCols.includes(k);
 			const head = ['Employé'];
-			if (has('weeks')) head.push(...mondays.map((m) => `Sem. ${weekHead(m)}`));
+			const wIdx = has('weeks') ? mondays.map((m, i) => (weekOn(m) ? i : -1)).filter((i) => i >= 0) : [];
+			head.push(...wIdx.map((i) => `Sem. ${weekHead(mondays[i])}`));
 			if (has('overtime')) head.push('Heures sup. du mois');
 			for (const k of DAY_KINDS) if (has(k)) head.push(KIND_LABEL[k]);
 			const body = rows.map((r: RecapRow) => {
 				const line = [`${r.person.full_name}\n${sitesOf(r.person)} · base ${formatHours(r.person.weekly_base)}`];
-				if (has('weeks')) line.push(...r.weeks.map(pdfWeek));
+				line.push(...wIdx.map((i) => pdfWeek(r.weeks[i])));
 				if (has('overtime')) line.push(formatHours(r.overtime));
 				for (const k of DAY_KINDS) if (has(k)) line.push(r.days[k].length ? `${jours(countOf(r, k))}\n${dayList(r.days[k])}` : '–');
 				return line;
 			});
 			const foot = ['Total'];
-			if (has('weeks')) foot.push(...mondays.map((_, i) => formatHours(weekSum(i))));
+			foot.push(...wIdx.map((i) => formatHours(weekSum(i))));
 			if (has('overtime')) foot.push(formatHours(grand));
 			for (const k of DAY_KINDS) if (has(k)) foot.push(jours(daySum(k)));
 			const blob = await tablePdf(
@@ -159,6 +165,13 @@
 	{#each COLS as c (c.key)}
 		<label><input type="checkbox" checked={printCols.includes(c.key)} onchange={(e) => toggleCol(c.key, e.currentTarget.checked)} /> {c.label}</label>
 	{/each}
+	{#if printCols.includes('weeks')}
+		<div class="weeks-pick">
+			{#each mondays as m (m)}
+				<label><input type="checkbox" checked={weekOn(m)} onchange={(e) => (weekPick = { ...weekPick, [m]: e.currentTarget.checked })} /> Sem. {weekHead(m)}</label>
+			{/each}
+		</div>
+	{/if}
 </fieldset>
 
 {#if error}<p class="err" role="alert">{error}</p>{/if}

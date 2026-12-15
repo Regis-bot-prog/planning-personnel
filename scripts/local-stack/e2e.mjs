@@ -758,6 +758,13 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const txt = (await r.innerText()).replace(/\u00a0/g, ' ');
 	check(txt.includes('semaine complète (5 j)'), 'Récap : semaine complète de congé = 5 jours pour 35 h (' + txt.replace(/\n/g, ' / ') + ')');
 	await g.screenshot({ path: `${OUT}/recap-semaine-conge.png`, fullPage: true });
+	await g.goto(`${APP}/heures?mois=2026-12`);
+	await g.locator('tbody tr').first().waitFor();
+	check(!(await g.getByLabel('Sem. 28/12 au 3/1').isChecked()) && (await g.getByLabel('Sem. 21/12 au 27/12').isChecked()), 'Récap : semaine à cheval décochée par défaut à l\'impression');
+	await g.screenshot({ path: `${OUT}/recap-choix-semaines.png` });
+	await g.goto(`${APP}/heures?mois=2027-01`);
+	await g.locator('tbody tr').first().waitFor();
+	check(await g.getByLabel('Sem. 28/12 au 3/1').isChecked(), 'Récap : la même semaine cochée en janvier');
 	await g.context().close();
 }
 
