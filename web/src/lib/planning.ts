@@ -160,10 +160,10 @@ export const STATUS_LABEL: Record<WeekStatus, string> = {
 };
 
 /**
- * Reprend une autre semaine (la précédente par défaut) pour les personnes données : chaque
- * journée vide cette semaine reçoit les services du même jour de la semaine source. Les journées
- * déjà remplies ne sont pas touchées. Seuls les services que le connecté peut modifier
- * sont recopiés.
+ * Recopie une autre semaine (la précédente par défaut) pour les personnes données, en remplaçant
+ * la semaine affichée (Régis, 15/12) : chaque journée reçoit les services du même jour de la semaine
+ * source, et une journée vide dans la source est vidée. Exceptions : les congés, absences et maladies
+ * ne sont ni recopiés ni effacés, et seuls les services que le connecté peut modifier sont touchés.
  */
 export async function copyWeek(
 	me: Me | null,
@@ -171,35 +171,42 @@ export async function copyWeek(
 	current: Shift[],
 	monday: string,
 	source = addDays(monday, -7)
-): Promise<{ copied: number; kept: number; failed: string[] }> {
-	if (source === monday) return { copied: 0, kept: 0, failed: [] };
+): Promise<{ copied: number; cleared: number; kept: number; failed: string[] }> {
+	if (source === monday) return { copied: 0, cleared: 0, kept: 0, failed: [] };
 	const prev = (await loadWeek(source)).shifts;
-	let copied = 0, kept = 0;
+	let copied = 0, cleared = 0, kept = 0;
 	const failed: string[] = [];
+	const same = (a: Shift[], b: DraftShift[]) =>
+		a.length === b.length && a.every((s, i) => s.kind === b[i].kind && hhmm(s.start_time) === b[i].start && hhmm(s.end_time) === b[i].end && s.site_id === b[i].site);
 	for (const p of people) {
 		for (let i = 0; i < 7; i++) {
 			const from = addDays(source, i), to = addDays(monday, i);
-			const src = prev.filter((s) => s.person_id === p.id && s.day === from && canEditShift(me, p, s));
-			if (!src.length) continue;
 			const existing = current.filter((s) => s.person_id === p.id && s.day === to);
-			if (existing.length || !canPlace(me, p, existing)) {
+			const src = prev.filter((s) => s.person_id === p.id && s.day === from && canEditShift(me, p, s) && !isAllDay(s.kind));
+			// Congé, absence ou maladie déjà posé ce jour-là : on n'y touche pas.
+			if (existing.some((s) => isAllDay(s.kind))) {
+				if (src.length) kept++;
+				continue;
+			}
+			const mine = existing.filter((s) => canEditShift(me, p, s));
+			const others = existing.filter((s) => !canEditShift(me, p, s));
+			const list: DraftShift[] = src.map((s) => ({ kind: s.kind, start: hhmm(s.start_time), end: hhmm(s.end_time), site: s.site_id }));
+			if (!list.length && !mine.length) continue;
+			if (list.length && !canPlace(me, p, others)) {
 				kept++;
 				continue;
 			}
-			const list: DraftShift[] = src.map((s) =>
-				isAllDay(s.kind)
-					? { kind: s.kind, start: '', end: '', site: null }
-					: { kind: s.kind, start: hhmm(s.start_time), end: hhmm(s.end_time), site: s.site_id }
-			);
+			if (same(mine, list)) continue;
 			try {
 				await saveDay(p.id, to, list);
-				copied++;
+				if (list.length) copied++;
+				else cleared++;
 			} catch (e) {
 				failed.push(`${p.full_name} (${to}) : ${(e as Error).message}`);
 			}
 		}
 	}
-	return { copied, kept, failed };
+	return { copied, cleared, kept, failed };
 }
 
 /** Services et personnes sur une période (pages de 1000 lignes, limite du serveur). */

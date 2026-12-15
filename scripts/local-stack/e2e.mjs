@@ -212,7 +212,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.getByRole('status').waitFor();
 	await page.waitForTimeout(800);
 	const msg = await page.getByRole('status').innerText();
-	check(/recopiée|Rien à recopier/.test(msg), `Copie de semaine : message affiché (${msg})`);
+	check(/recopiée|Rien à changer/.test(msg), `Copie de semaine : message affiché (${msg})`);
 	await page.goto(`${APP}/tableau?semaine=2026-12-21`);
 	await page.getByRole('button', { name: 'Copier une semaine…' }).click();
 	await page.getByRole('button', { name: 'Copier', exact: true }).click();
@@ -231,6 +231,23 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.getByRole('status').waitFor();
 	await page.waitForTimeout(800);
 	check((await cellText(page, 'E1 Centre', 0)).includes('11:30–15:00'), 'Copie d’une semaine au choix : lundi midi de E1 (semaine du 14/12) repris le 4/01');
+	// La copie remplace la semaine : un service déjà prévu est écrasé par la source (ici vide).
+	await page.goto(`${APP}/tableau?semaine=2027-02-15`);
+	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await page.getByRole('button', { name: 'E1 Centre, Mar' }).click();
+	await page.locator('#ty0').selectOption('midi');
+	await page.getByRole('button', { name: 'Enregistrer' }).click();
+	await page.waitForTimeout(800);
+	check((await cellText(page, 'E1 Centre', 1)).includes('11:30–15:00'), 'Copie qui écrase : service posé avant');
+	await page.getByRole('button', { name: 'Copier une semaine…' }).click();
+	await page.locator('#copysrc').selectOption('2027-03-08');
+	check(await page.getByText('La semaine affichée sera remplacée').isVisible(), 'Copie : avertissement « remplacée »');
+	await page.screenshot({ path: `${OUT}/copie-semaine-remplace.png` });
+	await page.getByRole('button', { name: 'Copier', exact: true }).click();
+	await page.getByRole('status').waitFor();
+	await page.waitForTimeout(800);
+	check((await page.getByRole('status').innerText()).includes('1 journée vidée'), 'Copie qui écrase : message');
+	check(!(await cellText(page, 'E1 Centre', 1)).includes('11:30'), 'Copie qui écrase : le service a été remplacé');
 	await page.context().close();
 }
 
