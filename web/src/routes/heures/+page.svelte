@@ -131,7 +131,9 @@
 				`${site != null ? auth.siteName(site) : 'Tous les points de vente'} · d'après le planning · heures sup. : semaines terminées dans le mois · congés, absences, maladie : jours du mois`,
 				head,
 				body,
-				has('total') ? foot : undefined
+				has('total') ? foot : undefined,
+				// Colonnes de synthèse en gras (heures sup., congés, absences, maladie).
+				head.map((_, i) => i).filter((i) => i > wIdx.length)
 			);
 			const saved = await shareOrDownload(blob, `recap-${month}.pdf`);
 			if (saved) info = 'PDF téléchargé : ouvrez-le (dossier Téléchargements) pour l\'imprimer.';

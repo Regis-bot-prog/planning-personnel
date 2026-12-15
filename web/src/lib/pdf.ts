@@ -164,7 +164,7 @@ export async function shareOrDownload(blob: Blob, filename: string): Promise<boo
  * Le texte est réduit pas à pas pour que tout tienne sur une seule page A4 paysage
  * (jusqu'à 5,5 pt ; au-delà, le tableau continue sur une page suivante).
  */
-export async function tablePdf(title: string, subtitle: string, head: string[], body: string[][], foot?: string[]): Promise<Blob> {
+export async function tablePdf(title: string, subtitle: string, head: string[], body: string[][], foot?: string[], boldCols: number[] = []): Promise<Blob> {
 	const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
 	const build = (size: number) => {
 		const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -184,7 +184,7 @@ export async function tablePdf(title: string, subtitle: string, head: string[], 
 			styles: { fontSize: size, cellPadding: size >= 8 ? 1.8 : size >= 7 ? 1.2 : 0.8, lineColor: [221, 226, 232], lineWidth: 0.1 },
 			headStyles: { fillColor: [47, 75, 208], textColor: 255 },
 			footStyles: { fillColor: [238, 241, 252], textColor: [20, 30, 40], fontStyle: 'bold' },
-			columnStyles: { 0: { fontStyle: 'bold' } }
+			columnStyles: Object.fromEntries([0, ...boldCols].map((i) => [i, { fontStyle: 'bold' as const }]))
 		});
 		return doc;
 	};
