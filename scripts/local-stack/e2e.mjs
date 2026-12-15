@@ -786,7 +786,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const r3 = g.locator('tbody tr', { hasText: 'E3 Gare' });
 	await r3.waitFor();
 	const t3 = (await r3.innerText()).replace(/\u00a0/g, ' ');
-	check(t3.includes('1 jour · 35 h'), 'Récap : heures de maladie (' + t3.replace(/\n/g, ' / ') + ')');
+	check(t3.includes('1 jour −35 h'), 'Récap : heures de maladie (' + t3.replace(/\n/g, ' / ') + ')');
 	await g.screenshot({ path: `${OUT}/recap-heures-maladie.png`, fullPage: true });
 	await g.goto(`${APP}/heures?mois=2026-12`);
 	await g.locator('tbody tr').first().waitFor();
