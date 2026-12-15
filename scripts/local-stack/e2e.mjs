@@ -647,6 +647,12 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check((await cellText(g, 'E2 Centre', 0)).includes('Maladie'), 'Maladie affichée dans la case');
 	const tot = (await g.locator('tbody tr', { hasText: 'E2 Centre' }).locator('td').last().innerText()).replace(/\u00a0/g, ' ');
 	check(tot.includes('30 h manquantes'), 'Gérant : heures manquantes affichées (' + tot.replace(/\n/g, ' / ') + ')');
+	await g.getByRole('button', { name: 'E2 Centre, Mar' }).click();
+	await g.locator('#ty0').selectOption('conge');
+	await g.getByRole('button', { name: 'Enregistrer' }).click();
+	await g.waitForTimeout(800);
+	const tot2 = (await g.locator('tbody tr', { hasText: 'E2 Centre' }).locator('td').last().innerText()).replace(/\u00a0/g, ' ');
+	check(tot2.includes('24 h manquantes'), 'Congé payé : déduit des heures manquantes (base 30 h ÷ 5 = 6 h) (' + tot2.replace(/\n/g, ' / ') + ')');
 	await g.screenshot({ path: `${OUT}/heures-manquantes.png`, fullPage: true });
 	await g.context().close();
 	const r = await as('R1');

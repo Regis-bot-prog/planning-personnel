@@ -70,10 +70,15 @@
 	const timed = (list: Shift[]) => list.map((s) => ({ start: s.start_time, end: s.end_time, site: s.site_id }));
 	const totalsOf = (p: PersonRow) => weekTotals(timed(shifts.filter((s) => s.person_id === p.id)), p.weekly_base, filter);
 	// Gérant seul : heures manquantes sur la semaine quand il y a une absence ou une maladie.
-	const missingOf = (p: PersonRow) =>
-		isGerant && p.role !== 'gerant' && shifts.some((s) => s.person_id === p.id && (s.kind === 'absence' || s.kind === 'maladie'))
-			? Math.max(0, p.weekly_base - totalsOf(p).all)
-			: 0;
+	// Un jour de congé est payé : il compte comme travaillé (base ÷ jours par semaine).
+	const DAYS_PER_WEEK = 5;
+	const missingOf = (p: PersonRow) => {
+		const mine = shifts.filter((s) => s.person_id === p.id);
+		if (!isGerant || p.role === 'gerant' || !mine.some((s) => s.kind === 'absence' || s.kind === 'maladie')) return 0;
+		const conges = new Set(mine.filter((s) => s.kind === 'conge').map((s) => s.day)).size;
+		const paid = (conges * p.weekly_base) / DAYS_PER_WEEK;
+		return Math.max(0, Math.round((p.weekly_base - totalsOf(p).all - paid) * 100) / 100);
+	};
 	// Total cumulé des employés affichés (hors gérant), visible du gérant seulement.
 	const teamTotal = $derived.by(() => {
 		const list = rows.filter((p) => p.role !== 'gerant').map(totalsOf);
