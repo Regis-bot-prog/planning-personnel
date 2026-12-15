@@ -626,7 +626,10 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await a.goto(`${APP}/tableau?semaine=${W}`);
 	await a.getByRole('tab', { name: 'Centre-ville' }).click();
 	await a.getByText('E1 Centre').waitFor();
-	check((await a.locator('.cycle').count()) === 0, 'Cycle masqué : l’assistant ne le voit pas');
+	check(await a.locator('.cycle.hidden-cycle').isVisible(), 'Cycle masqué : l’assistant le voit barré (il gère ce point de vente)');
+	await a.getByLabel(/au personnel cette semaine/).check();
+	await a.waitForTimeout(800);
+	check(!(await a.locator('.cycle.hidden-cycle').count()), 'Cycle : l’assistant peut le montrer de nouveau');
 	await a.context().close();
 }
 
