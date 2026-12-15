@@ -39,6 +39,24 @@ class PushState {
 		if (this.status === 'granted') this.subscribe().catch(() => {});
 	}
 
+	/**
+	 * Sans rien demander : renvoie l'abonnement de l'appareil au serveur. Appelé quand
+	 * l'application revient au premier plan, car l'iPhone et le Mac changent parfois
+	 * d'abonnement sans relancer l'application (l'ancien ne reçoit alors plus rien).
+	 */
+	async refresh() {
+		if (!this.#reg || !VAPID || this.status !== 'granted' || this.busy) return;
+		try {
+			const sub =
+				(await this.#reg.pushManager.getSubscription()) ??
+				(await this.#reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(VAPID) }));
+			const json = sub.toJSON();
+			await supabase.rpc('save_push_subscription', { p_endpoint: json.endpoint, p_p256dh: json.keys?.p256dh, p_auth: json.keys?.auth });
+		} catch {
+			/* sans gravité : on réessaiera au prochain retour */
+		}
+	}
+
 	// Sur iPhone, Notification.permission peut dire « bloqué » alors que les notifications
 	// sont autorisées dans Réglages : on croit d'abord l'abonnement existant, puis le
 	// gestionnaire d'envoi, et seulement en dernier Notification.permission.

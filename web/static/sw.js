@@ -73,7 +73,9 @@ self.addEventListener('push', (e) => {
 			icon: '/icon-192.png',
 			badge: '/icon-192.png',
 			data: { url: msg.url },
-			tag: 'planning'
+			// Une étiquette différente à chaque avis : sinon le nouvel avis remplace l'ancien
+			// encore affiché, sans bannière ni son.
+			tag: 'planning-' + Date.now()
 		})
 	);
 });

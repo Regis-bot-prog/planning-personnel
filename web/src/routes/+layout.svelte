@@ -46,6 +46,7 @@
 		if (!auth.me || auth.viewing || document.visibilityState !== 'visible' || Date.now() - lastTouch < 5 * 60_000) return;
 		lastTouch = Date.now();
 		supabase.rpc('touch_seen').then(() => {}, () => {});
+		push.refresh();
 	};
 	$effect(() => {
 		if (auth.me) touch();
