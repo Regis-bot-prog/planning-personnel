@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
     let pushed = 0;
     for (const s of mySubs) {
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 86400, urgency: 'normal' });
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 86400, urgency: 'high' });
         pushed++;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
