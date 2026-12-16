@@ -98,6 +98,28 @@
 	const statusSites = $derived(
 		isResp ? auth.sites.filter((s) => s.id === me?.home_site) : gerantFilter != null ? auth.sites.filter((s) => s.id === gerantFilter) : auth.sites
 	);
+	// Qui travaille sur la semaine : une autre personne a modifié un service il y a moins de 30 minutes.
+	const ROLE_NAME: Record<string, string> = { gerant: 'gérant', responsable: "responsable d'équipe", assistant: 'assistant de direction' };
+	const workingNotes = $derived.by(() => {
+		if (!isGerant && !isMgr) return [];
+		const now = Date.now();
+		const by = new Map<string, { who: string; sites: string[]; at: number }>();
+		for (const s of statusSites) {
+			const w = weekOf(s.id);
+			if (!w?.last_edit_at || !w.last_editor_id || w.last_editor_id === me?.id) continue;
+			const at = Date.parse(w.last_edit_at);
+			if (now - at > 30 * 60000) continue;
+			if (!isGerant && w.gerant_editing && w.last_editor_role === 'gerant') continue;
+			const who = w.last_editor_role === 'gerant' ? 'Le gérant' : `${w.last_editor_name ?? ''} (${ROLE_NAME[w.last_editor_role ?? ''] ?? ''})`;
+			const e = by.get(w.last_editor_id) ?? { who, sites: [], at };
+			e.sites.push(s.name);
+			e.at = Math.max(e.at, at);
+			by.set(w.last_editor_id, e);
+		}
+		return [...by.values()].map(
+			(e) => `${e.who} travaille sur cette semaine${statusSites.length > 1 ? ` (${e.sites.join(', ')})` : ''} : dernière modification à ${new Date(e.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`
+		);
+	});
 	const pubSite = (p: PersonRow, s: Shift) => s.site_id ?? p.home_site;
 	// Semaine publiée puis modifiée par un responsable ou l'assistant : en attente du gérant.
 	const pending = (site: number) => statusOf(site) === 'soumise' && !!weekOf(site)?.published_at;
@@ -267,14 +289,15 @@
 		Montrer {cycleOf(monday)} au personnel cette semaine
 	</label>
 {/if}
-{#if filter != null && data?.shifts.some((s) => s.site_id != null && s.site_id !== filter && rows.some((p) => p.id === s.person_id))}
-	{#if !isGerant && statusSites.some((s) => weekOf(s.id)?.gerant_editing)}
+{#each workingNotes as n (n)}<p class="note noprint working">{n}</p>{/each}
+{#if !isGerant && statusSites.some((s) => weekOf(s.id)?.gerant_editing)}
 	<p class="note noprint">Le gérant est en train de modifier cette semaine pour {statusSites.filter((s) => weekOf(s.id)?.gerant_editing).map((s) => s.name).join(', ')} : vous voyez la version publiée, et vous verrez ses changements quand il les aura validés. En attendant, ce planning ne peut pas être modifié.</p>
 {/if}
 {#if anyChanged}
 	<p class="note noprint"><span class="legend-changed">Encadré orange</span> : journée modifiée depuis votre publication, en attente de votre validation (l'ancienne version est indiquée sous « Avant »).</p>
 {/if}
-<p class="note noprint"><span class="legend-other">En vert</span> : service dans un autre établissement que {auth.siteName(filter)}.</p>
+{#if filter != null && data?.shifts.some((s) => s.site_id != null && s.site_id !== filter && rows.some((p) => p.id === s.person_id))}
+	<p class="note noprint"><span class="legend-other">En vert</span> : service dans un autre établissement que {auth.siteName(filter)}.</p>
 {/if}
 <p class="note noprint">
 	{#if isGerant}

@@ -124,6 +124,16 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.getByRole('button', { name: 'Enregistrer' }).click();
 	await page.waitForTimeout(800);
 	check((await cellText(page, 'E3 Gare', 4)).includes('Centre-ville'), 'Resp : E3 placé au Centre-ville vendredi');
+	{
+		const g = await as('G');
+		await g.goto(`${APP}/tableau?semaine=${W}`);
+		await g.getByRole('tab', { name: 'Centre-ville' }).click();
+		const note = g.locator('p.working');
+		await note.first().waitFor();
+		check((await note.first().innerText()).includes("Resp Centre (responsable d'équipe) travaille sur cette semaine"), 'Gérant : note « le responsable travaille sur la semaine »');
+		await g.screenshot({ path: `${OUT}/qui-travaille.png` });
+		await g.context().close();
+	}
 	// Employé du Centre avec un service à la Gare : service Gare en lecture seule
 	await page.getByRole('button', { name: 'E1 Centre, Mar' }).click();
 	check(await page.getByText('non modifiable').isVisible(), 'Resp : service Gare de son employé affiché en lecture');

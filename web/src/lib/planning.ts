@@ -15,6 +15,11 @@ export interface WeekRow {
 	gerant_editing?: boolean;
 	/** Cycle S1 à S4 masqué au personnel cette semaine (choix du gérant). */
 	hide_cycle?: boolean;
+	/** Dernière personne à avoir modifié un service de la semaine, et quand. */
+	last_editor_id?: string | null;
+	last_editor_name?: string | null;
+	last_editor_role?: string | null;
+	last_edit_at?: string | null;
 }
 
 export interface WeekData {
@@ -40,7 +45,7 @@ export async function loadWeek(monday: string): Promise<WeekData> {
 			.lte('day', addDays(monday, 6))
 			.order('start_time', { ascending: true, nullsFirst: true }),
 		supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active').order('full_name'),
-		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at, gerant_editing, hide_cycle').eq('monday', monday)
+		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at, gerant_editing, hide_cycle, last_editor_id, last_editor_name, last_editor_role, last_edit_at').eq('monday', monday)
 	]);
 	const err = s.error ?? p.error ?? w.error;
 	if (err) throw err;
