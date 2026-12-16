@@ -14,10 +14,32 @@ select t.eq(t.affected($$delete from agenda_items where title = 'Ancienne'$$), 0
 select t.eq(t.affected($$delete from agenda_items where title = 'Inventaire'$$), 1, 'Agenda : suppression du jour');
 select t.as('G');
 select t.eq(t.count($$select * from agenda_items$$), 2, 'Agenda : le gérant lit tout');
-select t.throws($$insert into agenda_items (person_id, day, title) values (t.p('G'), current_date + 1, 'x')$$, 'Agenda : le gérant n''écrit pas');
+select t.throws($$insert into agenda_items (person_id, day, title) values (t.p('G'), current_date + 1, 'x')$$, 'Agenda : le gérant ne s''en crée pas pour lui-même');
 select t.as('R1');
 select t.eq(t.count($$select * from agenda_items$$), 0, 'Agenda : invisible pour un responsable');
 select t.as('E1');
 select t.eq(t.count($$select * from agenda_items$$), 0, 'Agenda : invisible pour un employé');
 reset role;
+rollback;
+
+\echo '--- Agenda : activités programmées par le gérant'
+begin;
+select t.as('G');
+select t.lives($$insert into agenda_items (person_id, day, start_time, title) values (t.p('A'), current_date + 1, '14:00', 'Rendez-vous banque')$$, 'Gérant : ajoute une activité à l''assistant');
+select t.throws($$insert into agenda_items (person_id, day, title) values (t.p('E1'), current_date + 1, 'x')$$, 'Gérant : pas d''agenda pour un employé');
+reset role;
+select t.ok((select created_by = t.p('G') from agenda_items where title = 'Rendez-vous banque'), 'Auteur enregistré : le gérant');
+select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'agenda' and o.recipient_id = t.p('A') and e.message like '%Rendez-vous banque%'), 'Assistant prévenu');
+select t.as('A');
+select t.throws($$update agenda_items set title = 'Autre' where title = 'Rendez-vous banque'$$, 'Assistant : ne modifie pas l''activité du gérant');
+select t.eq(t.affected($$update agenda_items set done = true where title = 'Rendez-vous banque'$$), 1, 'Assistant : coche l''activité du gérant');
+select t.eq(t.affected($$delete from agenda_items where title = 'Rendez-vous banque'$$), 0, 'Assistant : ne supprime pas l''activité du gérant');
+select t.lives($$insert into agenda_items (person_id, day, title) values (t.p('A'), current_date + 2, 'Perso')$$, 'Assistant : ajoute la sienne');
+reset role;
+select t.eq(t.sys_count($$select * from outbox o join notification_events e on e.id = o.event_id where e.kind = 'agenda'$$), 1, 'Pas d''avis pour les activités de l''assistant lui-même');
+select t.as('G');
+select t.eq(t.affected($$update agenda_items set start_time = '15:00' where title = 'Rendez-vous banque'$$), 1, 'Gérant : modifie');
+select t.eq(t.affected($$delete from agenda_items where title = 'Rendez-vous banque'$$), 1, 'Gérant : supprime');
+reset role;
+select t.eq(t.sys_count($$select * from notification_events where kind = 'agenda'$$), 3, 'Avis : ajout, modification, retrait');
 rollback;

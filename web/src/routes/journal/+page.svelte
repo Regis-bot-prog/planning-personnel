@@ -27,7 +27,12 @@
 	const today = todayParis();
 	const yesterday = addDays(today, -1);
 	const noteEditable = (d: string) => isAsst && (d === today || d === yesterday);
-	const canPlan = (d: string) => isAsst && d >= today;
+	const isGerant = $derived(auth.me?.role === 'gerant' && !auth.me?.preview);
+	// Programmer : l'assistant dans son agenda, le gérant dans celui de l'assistant affiché.
+	const canPlan = (d: string) => (isAsst || isGerant) && d >= today;
+	// Une activité du gérant : l'assistant peut seulement la cocher.
+	const byGerant = (i: AgendaItem) => i.created_by != null && i.created_by !== i.person_id;
+	const canEdit = (i: AgendaItem) => canPlan(i.day) && (isGerant || !byGerant(i));
 	const canTick = (d: string) => isAsst && d >= yesterday && d <= today;
 
 	let assistants = $state<{ id: string; full_name: string }[]>([]);
@@ -143,7 +148,8 @@
 		Programmez vos activités à l'avance, cochez-les une fois faites, et notez le compte rendu de votre journée.
 		Seul le gérant peut lire cet agenda. Une activité se modifie tant que son jour n'est pas passé ; le compte rendu se corrige le jour même et le lendemain.
 	{:else}
-		L'agenda de l'assistant de direction : ses activités programmées et son compte rendu de chaque journée. Lui seul l'écrit, vous seul le lisez.
+		L'agenda de l'assistant de direction : ses activités programmées et son compte rendu de chaque journée. Vous seul le lisez.
+		Vous pouvez aussi lui ajouter une activité : il est prévenu aussitôt, et pourra la cocher une fois faite.
 	{/if}
 </p>
 
@@ -174,7 +180,8 @@
 							{:else if i.done}<span class="chk" title="Fait">✓</span>{/if}
 							<span class="atime">{timeOf(i)}</span>
 							<span class="atitle">{i.title}</span>
-							{#if canPlan(d)}<button class="link" onclick={() => openForm(d, i)}>Modifier</button>{/if}
+							{#if byGerant(i)}<span class="tag by">{isGerant ? 'Ajoutée par vous' : 'Ajoutée par le gérant'}</span>{/if}
+							{#if canEdit(i)}<button class="link" onclick={() => openForm(d, i)}>Modifier</button>{/if}
 						</div>
 					{:else}
 						<p class="note" style="margin:2px 0">Rien de prévu.</p>

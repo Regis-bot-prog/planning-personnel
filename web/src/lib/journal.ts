@@ -45,12 +45,13 @@ export interface AgendaItem {
 	end_time: string | null;
 	title: string;
 	done: boolean;
+	created_by: string | null;
 }
 
 export async function loadAgenda(monday: string, person: string): Promise<AgendaItem[]> {
 	const { data, error } = await supabase
 		.from('agenda_items')
-		.select('id, person_id, day, start_time, end_time, title, done')
+		.select('id, person_id, day, start_time, end_time, title, done, created_by')
 		.eq('person_id', person)
 		.gte('day', monday)
 		.lte('day', addDays(monday, 6))

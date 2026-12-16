@@ -310,7 +310,15 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await g.goto(`${APP}/journal`);
 	await g.getByText('Réunion fournisseur 14h.').waitFor({ timeout: 10000 });
 	check(await g.getByRole('textbox').count() === 0, 'Journal : le gérant lit la note, sans pouvoir la modifier');
-	check(await g.getByText('Visite HOUDAIN').isVisible() && (await g.getByRole('button', { name: '+ Ajouter une activité' }).count()) === 0, 'Agenda : le gérant voit l\'activité, sans pouvoir en ajouter');
+	check(await g.getByText('Visite HOUDAIN').isVisible(), 'Agenda : le gérant voit l\'activité de l\'assistant');
+	const gToday = g.locator('section.aday.today');
+	await gToday.getByRole('button', { name: '+ Ajouter une activité' }).click();
+	await g.locator('#as').fill('14:00');
+	await g.locator('#at').fill('Rendez-vous banque');
+	await g.locator('dialog[open]').getByRole('button', { name: 'Enregistrer' }).click();
+	await gToday.getByText('Rendez-vous banque').waitFor();
+	check((await gToday.innerText()).includes('Ajoutée par vous'), 'Agenda : le gérant ajoute une activité à l\'assistant');
+	await g.screenshot({ path: `${OUT}/16b-agenda-gerant.png`, fullPage: true });
 	await g.screenshot({ path: `${OUT}/16-journal-gerant.png`, fullPage: true });
 	await g.goto(`${APP}/equipe`);
 	await g.getByText('Assistant Dir').waitFor();
@@ -738,6 +746,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const g = await as('G');
 	await g.goto(`${APP}/conges`);
 	await g.getByText('Historique').waitFor();
+	await g.locator('.leave', { hasText: 'E2 Centre' }).filter({ hasText: 'Acceptée' }).first().waitFor({ timeout: 10000 }).catch(() => {});
 	check(await g.locator('.leave', { hasText: 'E2 Centre' }).filter({ hasText: 'Acceptée' }).count() === 1, 'Congés : le gérant voit la décision');
 	await g.screenshot({ path: `${OUT}/conges-gerant.png`, fullPage: true });
 	await g.goto(`${APP}/heures?mois=${iso(30).slice(0, 7)}`);

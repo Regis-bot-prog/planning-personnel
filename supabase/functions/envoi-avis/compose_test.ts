@@ -38,3 +38,10 @@ Deno.test('congé : message rédigé par la base, lien vers les congés', () => 
   assertEquals(m.body, 'Votre demande de congé le lundi 14 décembre est acceptée.');
   assertEquals(m.url, 'https://planning.test/conges');
 });
+
+Deno.test('agenda : message de la base, lien vers l’agenda', () => {
+  const m = compose(people.get('e1')!, [{ id: 9, kind: 'agenda', person_id: 'e1', site_ids: [], monday: '2026-12-14', title: 'Agenda', message: 'Le gérant a ajouté une activité à votre agenda : jeudi 17 décembre : Banque.' }], people, sites, 'https://planning.test');
+  assertEquals(m.title, 'Agenda');
+  assertStringIncludes(m.body, 'Banque');
+  assertStringIncludes(m.url, '/journal');
+});
