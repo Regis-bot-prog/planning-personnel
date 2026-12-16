@@ -13,7 +13,8 @@ select t.eq(t.sys_count($$select distinct recipient_id from outbox where not imm
   'Modification par le resp. Centre de E3 : seul le gérant est prévenu avant validation (ni E3, ni le resp. Gare, ni l''auteur)');
 select t.eq(t.sys_count($$select * from outbox where recipient_id = t.p('R1')$$), 0, 'L''auteur n''est pas prévenu de son propre changement');
 select t.eq(t.sys_count($$select * from notification_events where processed_at is null$$), 0, 'Événements marqués traités');
-select t.eq(t.sys_count($$select * from ready_recipients('10 minutes')$$), 2, 'Immédiats prêts ; modifications en attente du délai de regroupement');
+select t.eq(t.sys_count($$select * from ready_recipients('10 minutes')$$), 0, 'Immédiats : attendent 5 minutes sans nouvelle action (regroupement)');
+select t.eq(t.sys_count($$select * from ready_recipients('10 minutes', '0 seconds')$$), 2, 'Immédiats prêts après leur court délai ; modifications en attente du délai normal');
 select t.eq(t.sys_count($$select * from ready_recipients('0 seconds')$$), 3, 'Après le délai, tous les destinataires sont prêts (E1, E3 pour la publication, gérant)');
 select t.as('E1');
 select t.throws($$select * from outbox$$, 'Employé : pas d''accès à la boîte d''envoi');
