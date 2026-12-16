@@ -36,10 +36,15 @@ select t.eq(t.affected($$update agenda_items set done = true where title = 'Rend
 select t.eq(t.affected($$delete from agenda_items where title = 'Rendez-vous banque'$$), 0, 'Assistant : ne supprime pas l''activité du gérant');
 select t.lives($$insert into agenda_items (person_id, day, title) values (t.p('A'), current_date + 2, 'Perso')$$, 'Assistant : ajoute la sienne');
 reset role;
-select t.eq(t.sys_count($$select * from outbox o join notification_events e on e.id = o.event_id where e.kind = 'agenda'$$), 1, 'Pas d''avis pour les activités de l''assistant lui-même');
+select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'agenda' and o.recipient_id = t.p('G') and e.message like '%a fait l''activité%Rendez-vous banque%'), 'Gérant prévenu : activité faite');
+select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'agenda' and o.recipient_id = t.p('G') and e.message like '%a programmé une activité%Perso%'), 'Gérant prévenu : activité ajoutée par l''assistant');
+select t.as('A');
+select t.lives($$update agenda_items set done = true where title = 'Perso'$$, 'Assistant : coche la sienne');
+reset role;
+select t.eq(t.sys_count($$select * from notification_events where kind = 'agenda' and message like '%Perso%'$$), 1, 'Pas d''avis quand il coche sa propre activité');
 select t.as('G');
 select t.eq(t.affected($$update agenda_items set start_time = '15:00' where title = 'Rendez-vous banque'$$), 1, 'Gérant : modifie');
 select t.eq(t.affected($$delete from agenda_items where title = 'Rendez-vous banque'$$), 1, 'Gérant : supprime');
 reset role;
-select t.eq(t.sys_count($$select * from notification_events where kind = 'agenda'$$), 3, 'Avis : ajout, modification, retrait');
+select t.eq(t.sys_count($$select * from notification_events where kind = 'agenda' and actor_id = t.p('G')$$), 3, 'Avis à l''assistant : ajout, modification, retrait');
 rollback;
