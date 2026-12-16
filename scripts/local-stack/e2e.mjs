@@ -248,6 +248,19 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.waitForTimeout(800);
 	check((await page.getByRole('status').innerText()).includes('1 journée vidée'), 'Copie qui écrase : message');
 	check(!(await cellText(page, 'E1 Centre', 1)).includes('11:30'), 'Copie qui écrase : le service a été remplacé');
+	// Vider une semaine en une fois (semaine du 4/01, remplie par la copie ci-dessus).
+	await page.goto(`${APP}/tableau?semaine=2027-01-04`);
+	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await page.getByText('E1 Centre').waitFor();
+	check((await cellText(page, 'E1 Centre', 0)).includes('11:30'), 'Vider : semaine remplie avant');
+	await page.getByRole('button', { name: 'Vider la semaine…' }).click();
+	await page.screenshot({ path: `${OUT}/vider-semaine.png` });
+	await page.locator('dialog[open]').getByRole('button', { name: 'Vider la semaine', exact: true }).click();
+	await page.getByRole('status').waitFor();
+	await page.waitForTimeout(800);
+	check((await page.getByRole('status').innerText()).includes('Semaine vidée'), 'Vider : message');
+	check((await page.locator('table td.c .s').count()) === 0 || !(await cellText(page, 'E1 Centre', 0)).includes('11:30'), 'Vider : services effacés');
+	await page.screenshot({ path: `${OUT}/vider-semaine-fait.png`, fullPage: true });
 	await page.context().close();
 }
 

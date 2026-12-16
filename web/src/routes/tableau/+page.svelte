@@ -2,7 +2,7 @@
 	import { workDays } from '#lib/overtime.js';
 	import { page } from '$app/state';
 	import { auth } from '#lib/auth.svelte.js';
-	import { statusLabel, copyWeek, loadWeek, loadPublished, rejectChanges, setWeekCycle, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
+	import { statusLabel, copyWeek, clearWeek, loadWeek, loadPublished, rejectChanges, setWeekCycle, publishWeek, unpublishWeek, submitWeek, watchChanges, type WeekData, type WeekStatus } from '#lib/planning.js';
 	import { formatHours, weekTotals } from '#lib/hours.js';
 	import { DAYS, addDays, cycleOf, dayNum, todayParis, weekDays, weekFromParam, weekTitle } from '#lib/week.js';
 	import { TYPES, isAllDay, canEditShift, canPlace, canWrite, gridPeople, mySites, hhmm, type PersonRow, type Shift } from '#lib/rules.js';
@@ -148,7 +148,7 @@
 	}
 
 	// Soumission / publication
-	let confirm = $state<{ action: 'submit' | 'publish' | 'copy' | 'unpublish' | 'reject'; site: number } | null>(null);
+	let confirm = $state<{ action: 'submit' | 'publish' | 'copy' | 'clear' | 'unpublish' | 'reject'; site: number } | null>(null);
 	let confirmDlg = $state<HTMLDialogElement>();
 	let busy = $state(false);
 	// Semaine à recopier : la précédente par défaut, ou une autre au choix (12 semaines avant, 4 après).
@@ -162,7 +162,7 @@
 		const rel = d === -1 ? ' (précédente)' : d === 1 ? ' (suivante)' : '';
 		return `${weekTitle(m)}${showCycle ? ' · ' + cycleOf(m) : ''}${rel}`;
 	};
-	function ask(action: 'submit' | 'publish' | 'copy' | 'unpublish' | 'reject', site: number) {
+	function ask(action: 'submit' | 'publish' | 'copy' | 'clear' | 'unpublish' | 'reject', site: number) {
 		if (action === 'copy') copySource = addDays(monday, -7);
 		confirm = { action, site };
 		confirmDlg?.showModal();
@@ -179,6 +179,13 @@
 				const parts = [r.copied && pl(r.copied, 'recopiée'), r.cleared && pl(r.cleared, 'vidée'), r.kept && `${pl(r.kept, 'laissée')} (service d'un autre point de vente)`].filter(Boolean);
 				info = parts.length ? parts.join(', ') + '.' : 'Rien à changer : la semaine est déjà identique pour les personnes affichées.';
 				if (r.failed.length) error = `Non recopié : ${r.failed.map(frenchError).join(' ; ')}`;
+				await load();
+				return;
+			}
+			if (action === 'clear') {
+				const r = await clearWeek(me, rows, shifts, monday);
+				info = r.cleared ? `Semaine vidée : ${r.cleared} journée${r.cleared > 1 ? 's' : ''} effacée${r.cleared > 1 ? 's' : ''}.` : 'Rien à effacer : la semaine est déjà vide pour les personnes affichées.';
+				if (r.failed.length) error = `Non effacé : ${r.failed.map(frenchError).join(' ; ')}`;
 				await load();
 				return;
 			}
@@ -314,6 +321,7 @@
 	{/if}
 	{#if canWrite(me)}
 		<button onclick={() => ask('copy', 0)}>Copier une semaine…</button>
+		<button onclick={() => ask('clear', 0)}>Vider la semaine…</button>
 	{/if}
 </div>
 
@@ -418,6 +426,9 @@
 				<b>La semaine affichée sera remplacée</b> : les services déjà prévus sont écrasés, et un jour vide dans la semaine recopiée sera vidé ici.
 				Congés, absences et maladies compris.
 				{#if statusSites.some((s) => statusOf(s.id) === 'publiee')}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés concernés déjà invités seront prévenus des ajouts.{/if}
+			{:else if confirm.action === 'clear'}
+				Vider la {weekTitle(monday).toLowerCase()}{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''} ? <b>Tous les services sont effacés</b>, congés, absences et maladies compris. Vous pourrez ensuite la remplir à nouveau.
+				{#if statusSites.some((s) => statusOf(s.id) === 'publiee' || pending(s.id))}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés ne verront le changement qu'après « Valider les modifications ».{/if}
 			{:else if confirm.action === 'reject'}
 				Refuser les modifications de la {weekTitle(monday).toLowerCase()} pour <b>{auth.siteName(confirm.site)}</b> ? Le planning revient exactement à la version que vous aviez publiée. Les employés ne voient aucun changement et ne reçoivent rien.
 			{:else if confirm.action === 'unpublish'}
@@ -430,7 +441,7 @@
 		</p>
 		<div class="acts">
 			<button onclick={() => confirmDlg?.close()}>{confirm.action === 'unpublish' || confirm.action === 'reject' ? 'Ne rien changer' : 'Annuler'}</button>
-			<button class="p" disabled={busy} onclick={doConfirm}>{confirm.action === 'publish' ? 'Publier' : confirm.action === 'copy' ? 'Copier' : confirm.action === 'unpublish' ? 'Annuler la publication' : confirm.action === 'reject' ? 'Refuser les modifications' : 'Soumettre'}</button>
+			<button class="p" disabled={busy} onclick={doConfirm}>{confirm.action === 'publish' ? 'Publier' : confirm.action === 'copy' ? 'Copier' : confirm.action === 'clear' ? 'Vider la semaine' : confirm.action === 'unpublish' ? 'Annuler la publication' : confirm.action === 'reject' ? 'Refuser les modifications' : 'Soumettre'}</button>
 		</div>
 	{/if}
 </dialog>

@@ -209,6 +209,31 @@ export async function copyWeek(
 	return { copied, cleared, kept, failed };
 }
 
+/** Vide la semaine : retire tous les services, congés, absences et maladies modifiables des personnes affichées. */
+export async function clearWeek(
+	me: Me | null,
+	people: PersonRow[],
+	current: Shift[],
+	monday: string
+): Promise<{ cleared: number; failed: string[] }> {
+	let cleared = 0;
+	const failed: string[] = [];
+	for (const p of people) {
+		for (let i = 0; i < 7; i++) {
+			const day = addDays(monday, i);
+			const mine = current.filter((s) => s.person_id === p.id && s.day === day && canEditShift(me, p, s));
+			if (!mine.length) continue;
+			try {
+				await saveDay(p.id, day, []);
+				cleared++;
+			} catch (e) {
+				failed.push(`${p.full_name} (${day}) : ${(e as Error).message}`);
+			}
+		}
+	}
+	return { cleared, failed };
+}
+
 /** Services et personnes sur une période (pages de 1000 lignes, limite du serveur). */
 export async function loadRange(from: string, to: string): Promise<{ shifts: Shift[]; people: PersonRow[] }> {
 	const shifts: Shift[] = [];
