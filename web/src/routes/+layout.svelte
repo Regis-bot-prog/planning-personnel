@@ -83,7 +83,7 @@
 						{ href: '/tableau', label: 'Planning' },
 						{ href: '/conges', label: 'Congés' },
 						...(auth.me.role === 'gerant' || auth.me.role === 'assistant'
-							? [{ href: '/equipe', label: 'Équipe et droits' }, { href: '/journal', label: 'Journal de bord' }]
+							? [{ href: '/equipe', label: 'Équipe et droits' }, { href: '/journal', label: 'Agenda' }]
 							: []),
 						...(auth.me.role === 'gerant' && !auth.me.preview ? [{ href: '/heures', label: 'Heures sup.' }] : [])
 					]

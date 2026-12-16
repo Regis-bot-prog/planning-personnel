@@ -35,3 +35,46 @@ export async function listAssistants(): Promise<{ id: string; full_name: string 
 	if (error) throw error;
 	return data ?? [];
 }
+
+// --- Agenda : activités programmées par l'assistant (lues par le gérant).
+export interface AgendaItem {
+	id: string;
+	person_id: string;
+	day: string;
+	start_time: string | null;
+	end_time: string | null;
+	title: string;
+	done: boolean;
+}
+
+export async function loadAgenda(monday: string, person: string): Promise<AgendaItem[]> {
+	const { data, error } = await supabase
+		.from('agenda_items')
+		.select('id, person_id, day, start_time, end_time, title, done')
+		.eq('person_id', person)
+		.gte('day', monday)
+		.lte('day', addDays(monday, 6))
+		.order('day')
+		.order('start_time', { nullsFirst: true })
+		.order('created_at');
+	if (error) throw error;
+	return (data ?? []) as AgendaItem[];
+}
+
+export async function saveAgendaItem(item: { id?: string; person_id: string; day: string; start_time: string | null; end_time: string | null; title: string }) {
+	const row = { person_id: item.person_id, day: item.day, start_time: item.start_time || null, end_time: item.end_time || null, title: item.title.trim() };
+	const { error } = item.id
+		? await supabase.from('agenda_items').update(row).eq('id', item.id)
+		: await supabase.from('agenda_items').insert(row);
+	if (error) throw error;
+}
+
+export async function setAgendaDone(id: string, done: boolean) {
+	const { error } = await supabase.from('agenda_items').update({ done }).eq('id', id);
+	if (error) throw error;
+}
+
+export async function deleteAgendaItem(id: string) {
+	const { error } = await supabase.from('agenda_items').delete().eq('id', id);
+	if (error) throw error;
+}

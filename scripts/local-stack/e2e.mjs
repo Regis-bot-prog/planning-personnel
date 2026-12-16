@@ -293,12 +293,24 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.getByRole('button', { name: 'Enregistrer' }).first().click();
 	await page.getByText('Enregistré').waitFor();
 	check(true, 'Journal : note du jour enregistrée');
+	// Agenda : activité programmée aujourd'hui, avec horaire
+	const todaySec = page.locator('section.aday.today');
+	await todaySec.getByRole('button', { name: '+ Ajouter une activité' }).click();
+	await page.locator('#as').fill('09:00');
+	await page.locator('#ae').fill('10:30');
+	await page.locator('#at').fill('Visite HOUDAIN');
+	await page.locator('dialog[open]').getByRole('button', { name: 'Enregistrer' }).click();
+	await todaySec.getByText('Visite HOUDAIN').waitFor();
+	check((await todaySec.innerText()).includes('09:00–10:30'), 'Agenda : activité programmée avec horaire');
+	await todaySec.getByRole('checkbox', { name: 'Fait : Visite HOUDAIN' }).check();
+	await page.waitForTimeout(500);
 	await page.screenshot({ path: `${OUT}/15-journal-assistant.png`, fullPage: true });
 	await page.context().close();
 	const g = await as('G');
 	await g.goto(`${APP}/journal`);
 	await g.getByText('Réunion fournisseur 14h.').waitFor({ timeout: 10000 });
 	check(await g.getByRole('textbox').count() === 0, 'Journal : le gérant lit la note, sans pouvoir la modifier');
+	check(await g.getByText('Visite HOUDAIN').isVisible() && (await g.getByRole('button', { name: '+ Ajouter une activité' }).count()) === 0, 'Agenda : le gérant voit l\'activité, sans pouvoir en ajouter');
 	await g.screenshot({ path: `${OUT}/16-journal-gerant.png`, fullPage: true });
 	await g.goto(`${APP}/equipe`);
 	await g.getByText('Assistant Dir').waitFor();

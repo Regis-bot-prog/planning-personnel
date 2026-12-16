@@ -1,0 +1,23 @@
+\echo '--- Agenda de l''assistant'
+begin;
+select t.as('A');
+select t.lives($$insert into agenda_items (person_id, day, start_time, end_time, title) values (t.p('A'), current_date + 2, '09:00', '10:30', 'Visite Houdain')$$, 'Agenda : l''assistant programme une activité');
+select t.lives($$insert into agenda_items (person_id, day, title) values (t.p('A'), (now() at time zone 'Europe/Paris')::date, 'Inventaire')$$, 'Agenda : activité du jour sans heure');
+select t.throws($$insert into agenda_items (person_id, day, title) values (t.p('A'), (now() at time zone 'Europe/Paris')::date - 2, 'Passé')$$, 'Agenda : pas d''activité dans le passé');
+select t.throws($$insert into agenda_items (person_id, day, start_time, end_time, title) values (t.p('A'), current_date + 3, '10:00', '09:00', 'X')$$, 'Agenda : fin avant début refusée');
+select t.eq(t.affected($$update agenda_items set title = 'Visite Houdain + Camblain' where title = 'Visite Houdain'$$), 1, 'Agenda : modification');
+reset role;
+insert into agenda_items (person_id, day, title) values (t.p('A'), (now() at time zone 'Europe/Paris')::date - 5, 'Ancienne');
+select t.as('A');
+select t.eq(t.affected($$update agenda_items set done = true where title = 'Ancienne'$$), 0, 'Agenda : activité ancienne figée');
+select t.eq(t.affected($$delete from agenda_items where title = 'Ancienne'$$), 0, 'Agenda : activité ancienne non supprimable');
+select t.eq(t.affected($$delete from agenda_items where title = 'Inventaire'$$), 1, 'Agenda : suppression du jour');
+select t.as('G');
+select t.eq(t.count($$select * from agenda_items$$), 2, 'Agenda : le gérant lit tout');
+select t.throws($$insert into agenda_items (person_id, day, title) values (t.p('G'), current_date + 1, 'x')$$, 'Agenda : le gérant n''écrit pas');
+select t.as('R1');
+select t.eq(t.count($$select * from agenda_items$$), 0, 'Agenda : invisible pour un responsable');
+select t.as('E1');
+select t.eq(t.count($$select * from agenda_items$$), 0, 'Agenda : invisible pour un employé');
+reset role;
+rollback;
