@@ -192,6 +192,7 @@
 					<b>{l.full_name}</b> · {period(l)} <span class="st st-{l.status}">{LEAVE_STATUS[l.status]}</span>
 					{#if l.late}<span class="tag off">Hors délai{l.colleague_name ? ` · arrangement avec ${l.colleague_name}` : ''}</span>{/if}
 					{#if l.decided_by_name}<span class="note"> par {l.decided_by_name}</span>{/if}
+					{#if l.status === 'en_attente'}<p class="note">À décider par le gérant ou par l'assistant qui gère tous ses points de vente.</p>{/if}
 					{#if l.decision_note}<p class="note quote">« {l.decision_note} »</p>{/if}
 				</div>
 			</div>

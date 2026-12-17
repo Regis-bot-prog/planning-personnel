@@ -43,3 +43,20 @@ select t.as('E1');
 select t.lives($$select request_leave(current_date + 40, current_date + 41, null)$$, 'Demande annulée : ne bloque plus');
 reset role;
 rollback;
+
+\echo '--- Congés : employé sur deux points de vente'
+begin;
+update people set second_site = 3 where id = t.p('E2');
+select t.as('E2');
+select t.lives($$select request_leave(current_date + 50, current_date + 51, null)$$, 'E2 (Centre + Université) demande un congé');
+reset role;
+select t.ok(not exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('R1')), 'Resp d''un seul des deux points : pas sollicité pour décider');
+select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('A')), 'Assistant des deux points : prévenu de la demande');
+select t.as('R1');
+select t.ok((select bool_and(not can_decide) from list_leaves() where person_id = t.p('E2')), 'Resp : voit la demande mais ne peut pas décider');
+select t.throws($$select decide_leave((select id from leave_requests where start_day = current_date + 50), true, null)$$, 'Resp : acceptation refusée');
+select t.as('A');
+select t.lives($$select decide_leave((select id from leave_requests where start_day = current_date + 50), true, null)$$, 'Assistant des deux points : accepte');
+reset role;
+select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('R1') and e.message like '%remplacement%'), 'Resp prévenu du remplacement à prévoir');
+rollback;
