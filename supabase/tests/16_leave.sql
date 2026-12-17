@@ -50,7 +50,7 @@ update people set second_site = 3 where id = t.p('E2');
 select t.as('E2');
 select t.lives($$select request_leave(current_date + 50, current_date + 51, null)$$, 'E2 (Centre + Université) demande un congé');
 reset role;
-select t.ok(not exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('R1')), 'Resp d''un seul des deux points : pas sollicité pour décider');
+select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('R1')), 'Resp d''un seul des deux points : prévenu de la demande');
 select t.ok(exists (select 1 from outbox o join notification_events e on e.id = o.event_id where e.kind = 'conge' and o.recipient_id = t.p('A')), 'Assistant des deux points : prévenu de la demande');
 select t.as('R1');
 select t.ok((select bool_and(not can_decide) from list_leaves() where person_id = t.p('E2')), 'Resp : voit la demande mais ne peut pas décider');
