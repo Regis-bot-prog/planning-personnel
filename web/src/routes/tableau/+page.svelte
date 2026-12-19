@@ -241,6 +241,8 @@
 	// Impression : le navigateur sur ordinateur, un vrai fichier PDF sur téléphone
 	// (l'impression y est souvent bloquée, surtout dans l'application installée sur iPhone).
 	let pdfBusy = $state(false);
+	// Responsable et assistant : impression seulement d'un planning validé par le gérant (Régis, 19/12).
+	const canPrint = $derived(isGerant || statusSites.every((s) => statusOf(s.id) === 'publiee'));
 	async function printOrPdf() {
 		pdfBusy = true;
 		error = info = '';
@@ -289,6 +291,7 @@
 		Montrer {cycleOf(monday)} au personnel cette semaine
 	</label>
 {/if}
+{#if !canPrint}<p class="note noprint">Impression possible une fois ce planning validé par le gérant.</p>{/if}
 {#each workingNotes as n (n)}<p class="note noprint working">{n}</p>{/each}
 {#if !isGerant && statusSites.some((s) => weekOf(s.id)?.gerant_editing)}
 	<p class="note noprint">Le gérant est en train de modifier cette semaine pour {statusSites.filter((s) => weekOf(s.id)?.gerant_editing).map((s) => s.name).join(', ')} : vous voyez la version publiée, et vous verrez ses changements quand il les aura validés. En attendant, ce planning ne peut pas être modifié.</p>
@@ -340,7 +343,7 @@
 		</div>
 	{/each}
 	{#if isGerant || isAsst || isResp}
-		<button style="margin-left:auto" disabled={pdfBusy} onclick={printOrPdf}>{pdfBusy ? 'Préparation du PDF…' : 'Imprimer / PDF'}</button>
+		<button style="margin-left:auto" disabled={pdfBusy || !canPrint} title={canPrint ? '' : 'Impression possible une fois le planning validé par le gérant'} onclick={printOrPdf}>{pdfBusy ? 'Préparation du PDF…' : 'Imprimer / PDF'}</button>
 	{/if}
 	{#if canWrite(me)}
 		<button onclick={() => ask('copy', 0)}>Copier une semaine…</button>
