@@ -28,6 +28,7 @@ export interface Person {
 	second_site: number | null;
 	managed_sites: number[];
 	weekly_base: number;
+	cp_days?: number | null;
 	manager_level: Level | null;
 	active: boolean;
 }

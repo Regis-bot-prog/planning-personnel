@@ -27,6 +27,8 @@ export interface PersonRow {
 	second_site?: number | null;
 	weekly_base: number;
 	active: boolean;
+	/** Jours de CP pour une semaine complète de congé (vide : règle selon la base). */
+	cp_days?: number | null;
 	/** Anciennes bases : chacune vaut pour les semaines qui commencent avant `until` (triées). */
 	bases?: { until: string; base: number }[];
 }

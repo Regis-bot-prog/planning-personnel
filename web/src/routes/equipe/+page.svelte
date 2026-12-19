@@ -6,6 +6,7 @@
 	import { mySites } from '#lib/rules.js';
 	import { goto } from '$app/navigation';
 	import { mondayOf, todayParis } from '#lib/week.js';
+	import { workDays } from '#lib/overtime.js';
 
 	// Écran du gérant : employés, responsables, droits et points de vente.
 	// L'assistant de direction y gère les employés de ses établissements.
@@ -110,6 +111,7 @@
 		managed_sites: [] as number[],
 		weekly_base: 35,
 		base_from: '',
+		cp_days: 5,
 		manager_level: 'lecture' as Level
 	});
 	// Base changée sur une fiche existante : à partir de quelle semaine ?
@@ -132,6 +134,7 @@
 			managed_sites: [...(p?.managed_sites ?? [])],
 			weekly_base: Number(p?.weekly_base ?? 35),
 			base_from: mondayOf(todayParis()),
+			cp_days: Number(p?.cp_days ?? workDays(Number(p?.weekly_base ?? 35))),
 			manager_level: p?.manager_level ?? 'lecture'
 		};
 		dlg?.showModal();
@@ -155,6 +158,7 @@
 			second_site: form.role === 'gerant' || form.second_site === form.home_site ? null : form.second_site,
 			managed_sites: form.role === 'assistant' ? form.managed_sites : [],
 			weekly_base: Math.max(0, Math.min(60, Number(form.weekly_base) || 0)),
+			cp_days: form.role === 'gerant' ? null : Math.max(1, Math.min(6, Math.round(Number(form.cp_days)) || 5)),
 			manager_level: form.role === 'responsable' ? form.manager_level : null
 		};
 		saving = true;
@@ -381,6 +385,8 @@
 				<input id="fbd" type="date" bind:value={form.base_from} />
 				<p class="note">Les semaines d'avant gardent l'ancienne base ({oldBase} h) : heures sup. et récap du mois ne changent pas pour elles. Si vous choisissez un autre jour que le lundi, le changement compte à partir du lundi de cette semaine.</p>
 			{/if}
+			<label class="f" for="fcp">Jours de CP comptés pour une semaine complète de congé</label>
+			<input id="fcp" type="number" min="1" max="6" step="1" bind:value={form.cp_days} />
 		{/if}
 		{#if formError}<p class="err" role="alert">{formError}</p>{/if}
 		<div class="acts">

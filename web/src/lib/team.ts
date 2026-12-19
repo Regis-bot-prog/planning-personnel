@@ -33,7 +33,7 @@ export async function listPeople(): Promise<Person[]> {
 
 export type PersonInput = Pick<
 	Person,
-	'full_name' | 'email' | 'phone' | 'sms_consent_at' | 'role' | 'home_site' | 'second_site' | 'managed_sites' | 'weekly_base' | 'manager_level'
+	'full_name' | 'email' | 'phone' | 'sms_consent_at' | 'role' | 'home_site' | 'second_site' | 'managed_sites' | 'weekly_base' | 'cp_days' | 'manager_level'
 >;
 
 export async function savePerson(id: string | null, input: PersonInput) {

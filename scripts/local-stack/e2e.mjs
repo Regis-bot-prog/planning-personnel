@@ -821,6 +821,20 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	const txt = (await r.innerText()).replace(/\u00a0/g, ' ');
 	check(txt.includes('CP du 1/3 au 7/3 (5 jours)') && txt.includes('5 jours\ndu 1/3 au 7/3'), 'Récap : semaine complète de congé = 5 jours pour 35 h (' + txt.replace(/\n/g, ' / ') + ')');
 	await g.screenshot({ path: `${OUT}/recap-semaine-conge.png`, fullPage: true });
+	// Jours de CP choisis au cas par cas sur la fiche : 4 au lieu de 5.
+	await g.goto(`${APP}/equipe`);
+	await g.getByText('E1 Centre').waitFor();
+	await g.locator('tr', { hasText: 'E1 Centre' }).getByRole('button', { name: 'Modifier' }).click();
+	check((await g.locator('#fcp').inputValue()) === '5', 'Fiche : jours de CP proposés selon la base (5)');
+	await g.locator('#fcp').fill('4');
+	await g.screenshot({ path: `${OUT}/fiche-jours-cp.png` });
+	await g.getByRole('button', { name: 'Enregistrer' }).click();
+	await g.getByText('Fiche enregistrée').waitFor();
+	await g.goto(`${APP}/heures?mois=2027-03`);
+	await g.locator('tbody tr', { hasText: 'E1 Centre' }).waitFor();
+	await g.waitForTimeout(500);
+	const t4 = (await g.locator('tbody tr', { hasText: 'E1 Centre' }).innerText()).replace(/\u00a0/g, ' ');
+	check(t4.includes('(4 jours)'), 'Récap : semaine complète comptée selon la fiche (' + t4.replace(/\n/g, ' / ') + ')');
 	// Maladie : heures manquantes au récap (E3, base 35 h, rien d'autre prévu → 35 h)
 	await g.goto(`${APP}/tableau?semaine=2027-03-15`);
 	await g.getByRole('tab', { name: "Toute l'équipe" }).click();

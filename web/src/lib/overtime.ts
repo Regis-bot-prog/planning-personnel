@@ -73,7 +73,7 @@ export function monthColumns(month: string): string[] {
 }
 
 /** Jours travaillés par semaine selon la base (règle de Régis) : ≤ 12 h = 3, ≤ 15 h = 4, au-delà 5. */
-export const workDays = (base: number) => (base <= 12 ? 3 : base <= 15 ? 4 : 5);
+export const workDays = (base: number, cpDays?: number | null) => cpDays || (base <= 12 ? 3 : base <= 15 ? 4 : 5);
 
 export interface RecapWeek {
 	monday: string;
@@ -125,7 +125,7 @@ export function monthRecap(month: string, people: PersonRow[], shifts: Shift[]):
 				// semaine se termine (Régis, 15/12 : le logiciel de paie ne reprend pas le mois suivant).
 				const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 				const fullWeek = week.every((d) => inWeek.some((s) => s.day === d && s.kind === 'conge'));
-				const congeCount = fullWeek ? (end.slice(0, 7) === month ? workDays(base) : 0) : days.conge.length;
+				const congeCount = fullWeek ? (end.slice(0, 7) === month ? workDays(base, p.cp_days) : 0) : days.conge.length;
 				// Heures manquantes, comme sur le planning : base − heures prévues − congés payés
 				// (un jour de congé = base ÷ jours travaillés). Partagées entre absence et maladie au
 				// prorata des jours, et seulement pour les jours qui tombent dans le mois.
@@ -133,7 +133,7 @@ export function monthRecap(month: string, people: PersonRow[], shifts: Shift[]):
 				const allDays = (k: string) => new Set(inWeek.filter((s) => s.kind === k).map((s) => s.day));
 				const ab = allDays('absence'), ma = allDays('maladie');
 				if (ab.size + ma.size > 0) {
-					const wd = workDays(base);
+					const wd = workDays(base, p.cp_days);
 					const paid = (Math.min(allDays('conge').size, wd) * base) / wd;
 					const missing = Math.max(0, base - t.all - paid);
 					const per = missing / (ab.size + ma.size);

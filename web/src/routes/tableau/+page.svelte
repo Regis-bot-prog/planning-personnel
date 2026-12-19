@@ -77,7 +77,7 @@
 		const mine = shifts.filter((s) => s.person_id === p.id);
 		if (!isGerant || p.role === 'gerant' || !mine.some((s) => s.kind === 'absence' || s.kind === 'maladie')) return 0;
 		const conges = new Set(mine.filter((s) => s.kind === 'conge').map((s) => s.day)).size;
-		const wd = workDays(p.weekly_base);
+		const wd = workDays(p.weekly_base, p.cp_days);
 		const paid = (Math.min(conges, wd) * p.weekly_base) / wd; // une semaine complète de congé = la base
 		return Math.max(0, Math.round((p.weekly_base - totalsOf(p).all - paid) * 100) / 100);
 	};
