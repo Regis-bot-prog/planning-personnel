@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { auth } from '#lib/auth.svelte.js';
 	import { normalizePhone } from '#lib/phone.js';
-	import { listPeople, renameSite, savePerson, setSiteCycle, teamAction, teamStatus, type PersonInput, type TeamStatus } from '#lib/team.js';
+	import { changeBase, listPeople, renameSite, savePerson, setSiteCycle, teamAction, teamStatus, type PersonInput, type TeamStatus } from '#lib/team.js';
 	import { ROLE_LABEL, type Person, type Role, type Level } from '#lib/types.js';
 	import { mySites } from '#lib/rules.js';
 	import { goto } from '$app/navigation';
@@ -109,8 +109,12 @@
 		second_site: null as number | null,
 		managed_sites: [] as number[],
 		weekly_base: 35,
+		base_from: '',
 		manager_level: 'lecture' as Level
 	});
+	// Base changée sur une fiche existante : à partir de quelle semaine ?
+	const oldBase = $derived(editId ? Number(people.find((p) => p.id === editId)?.weekly_base ?? 0) : null);
+	const baseChanged = $derived(oldBase != null && Number(form.weekly_base) !== oldBase);
 	let formError = $state('');
 	let saving = $state(false);
 
@@ -127,6 +131,7 @@
 			second_site: p?.second_site ?? null,
 			managed_sites: [...(p?.managed_sites ?? [])],
 			weekly_base: Number(p?.weekly_base ?? 35),
+			base_from: mondayOf(todayParis()),
 			manager_level: p?.manager_level ?? 'lecture'
 		};
 		dlg?.showModal();
@@ -154,7 +159,11 @@
 		};
 		saving = true;
 		try {
-			await savePerson(editId, input);
+			if (editId && baseChanged) {
+				// La fiche d'abord (base inchangée), puis la nouvelle base à partir de la semaine choisie.
+				await savePerson(editId, { ...input, weekly_base: oldBase ?? input.weekly_base });
+				await changeBase(editId, input.weekly_base, form.base_from || mondayOf(todayParis()));
+			} else await savePerson(editId, input);
 			dlg?.close();
 			info = editId ? 'Fiche enregistrée.' : `${input.full_name} a été ajouté(e). Pensez à l'inviter.`;
 			await load();
@@ -367,6 +376,11 @@
 		{#if form.role !== 'gerant'}
 			<label class="f" for="fb">Base hebdomadaire (heures)</label>
 			<input id="fb" type="number" min="0" max="60" step="0.5" bind:value={form.weekly_base} />
+			{#if baseChanged}
+				<label class="f" for="fbd">Nouvelle base à partir de la semaine du</label>
+				<input id="fbd" type="date" bind:value={form.base_from} />
+				<p class="note">Les semaines d'avant gardent l'ancienne base ({oldBase} h) : heures sup. et récap du mois ne changent pas pour elles. Si vous choisissez un autre jour que le lundi, le changement compte à partir du lundi de cette semaine.</p>
+			{/if}
 		{/if}
 		{#if formError}<p class="err" role="alert">{formError}</p>{/if}
 		<div class="acts">

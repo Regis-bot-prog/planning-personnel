@@ -11,7 +11,7 @@
 	// Vue de l'employé : uniquement son planning, et seulement les semaines publiées
 	// (la base ne lui renvoie rien d'autre).
 	const monday = $derived(weekFromParam(page.url.searchParams.get('semaine')));
-	let data = $state<{ shifts: Shift[]; weeks: WeekRow[] } | null>(null);
+	let data = $state<{ shifts: Shift[]; weeks: WeekRow[]; base?: number } | null>(null);
 	let error = $state('');
 
 	async function load(m: string) {
@@ -30,7 +30,7 @@
 
 	const mine = $derived((data?.shifts ?? []).filter((s) => s.person_id === auth.me?.id));
 	const byDay = (day: string) => mine.filter((s) => s.day === day);
-	const base = $derived(Number(auth.me?.weekly_base ?? 0));
+	const base = $derived(Number(data?.base ?? auth.me?.weekly_base ?? 0));
 	const totals = $derived(weekTotals(mine.map((s) => ({ start: s.start_time, end: s.end_time, site: s.site_id })), base));
 	const published = $derived((data?.weeks ?? []).some((w) => w.published_at != null));
 	const today = todayParis();

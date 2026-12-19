@@ -3,7 +3,7 @@
 // dans le mois où elle se termine (son dimanche), pour ne jamais la couper en deux.
 import { weekTotals } from './hours.js';
 import { addDays, mondayOf } from './week.js';
-import type { PersonRow, Shift } from './rules.js';
+import { baseAt, type PersonRow, type Shift } from './rules.js';
 
 /** Lundis des semaines rattachées au mois « AAAA-MM » (celles dont le dimanche tombe dans le mois). */
 export function monthWeeks(month: string): string[] {
@@ -46,7 +46,7 @@ export function monthOvertime(mondays: string[], people: PersonRow[], shifts: Sh
 			const per = mondays.map((m) => {
 				const end = addDays(m, 6);
 				const list = mine.filter((s) => s.day >= m && s.day <= end).map((s) => ({ start: s.start_time, end: s.end_time, site: s.site_id }));
-				return weekTotals(list, p.weekly_base);
+				return weekTotals(list, baseAt(p, m));
 			});
 			const weeks = per.map((t) => (t.all > 0 ? t.overtime : 0));
 			return { person: p, worked: per.map((t) => t.all), weeks, total: weeks.reduce((a, b) => a + b, 0) };
@@ -111,9 +111,10 @@ export function monthRecap(month: string, people: PersonRow[], shifts: Shift[]):
 			const weeks = cols.map((monday): RecapWeek => {
 				const end = addDays(monday, 6);
 				const inWeek = mine.filter((s) => s.day >= monday && s.day <= end);
+				const base = baseAt(p, monday);
 				const t = weekTotals(
 					inWeek.map((s) => ({ start: s.start_time, end: s.end_time, site: s.site_id })),
-					p.weekly_base
+					base
 				);
 				const days = noDays();
 				for (const s of inWeek)
@@ -124,7 +125,7 @@ export function monthRecap(month: string, people: PersonRow[], shifts: Shift[]):
 				// semaine se termine (Régis, 15/12 : le logiciel de paie ne reprend pas le mois suivant).
 				const week = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 				const fullWeek = week.every((d) => inWeek.some((s) => s.day === d && s.kind === 'conge'));
-				const congeCount = fullWeek ? (end.slice(0, 7) === month ? workDays(p.weekly_base) : 0) : days.conge.length;
+				const congeCount = fullWeek ? (end.slice(0, 7) === month ? workDays(base) : 0) : days.conge.length;
 				// Heures manquantes, comme sur le planning : base − heures prévues − congés payés
 				// (un jour de congé = base ÷ jours travaillés). Partagées entre absence et maladie au
 				// prorata des jours, et seulement pour les jours qui tombent dans le mois.
@@ -132,9 +133,9 @@ export function monthRecap(month: string, people: PersonRow[], shifts: Shift[]):
 				const allDays = (k: string) => new Set(inWeek.filter((s) => s.kind === k).map((s) => s.day));
 				const ab = allDays('absence'), ma = allDays('maladie');
 				if (ab.size + ma.size > 0) {
-					const wd = workDays(p.weekly_base);
-					const paid = (Math.min(allDays('conge').size, wd) * p.weekly_base) / wd;
-					const missing = Math.max(0, p.weekly_base - t.all - paid);
+					const wd = workDays(base);
+					const paid = (Math.min(allDays('conge').size, wd) * base) / wd;
+					const missing = Math.max(0, base - t.all - paid);
 					const per = missing / (ab.size + ma.size);
 					const r2 = (n: number) => Math.round(n * 100) / 100;
 					hours.absence = r2(per * days.absence.length);

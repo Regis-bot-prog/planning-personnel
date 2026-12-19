@@ -6,7 +6,7 @@
 	import { formatHours } from '#lib/hours.js';
 	import { DAY_KINDS, countText, dateText, monthColumns, rowSegs, weekSegs, monthLabel, monthRecap, shiftMonth, type DayKind, type RecapRow, type RecapWeek } from '#lib/overtime.js';
 	import { addDays, dayMonth, todayParis } from '#lib/week.js';
-	import { attachedTo, type PersonRow, type Shift } from '#lib/rules.js';
+	import { attachedTo, baseAt, type PersonRow, type Shift } from '#lib/rules.js';
 	import { frenchError } from '#lib/supabase.js';
 	import { shareOrDownload, tablePdf } from '#lib/pdf.js';
 
@@ -41,6 +41,12 @@
 	$effect(() => watchChanges(() => load()));
 
 	let site = $state<number | null>(null);
+	// Base du mois ; si elle a changé en cours de mois : « base 24 h → 30 h ».
+	const baseText = (r: RecapRow) => {
+		const list = [...new Set(r.weeks.filter((w) => w.counted).map((w) => baseAt(r.person, w.monday)))];
+		if (!list.length) list.push(baseAt(r.person, r.weeks[0]?.monday ?? ''));
+		return 'base ' + list.map((b) => formatHours(b)).join(' → ');
+	};
 	const all = $derived(data ? monthRecap(month, data.people, data.shifts) : []);
 	const rows = $derived(site == null ? all : all.filter((r) => attachedTo(r.person, site)));
 	const weekSum = (i: number) => rows.reduce((t, r) => t + (r.weeks[i]?.counted ? r.weeks[i].overtime : 0), 0);
@@ -116,7 +122,7 @@
 			const body = rows.map((r: RecapRow) => {
 				// Deux points de vente : la base passe à la ligne entière, pour ne jamais couper « 12 h ».
 				const sep = r.person.second_site != null ? '\n' : ' · ';
-				const line = [`${r.person.full_name}\n${sitesOf(r.person)}${sep}base ${formatHours(r.person.weekly_base)}`];
+				const line = [`${r.person.full_name}\n${sitesOf(r.person)}${sep}${baseText(r)}`];
 				line.push(...wIdx.map((i) => pdfWeek(r.weeks[i])));
 				if (has('overtime')) line.push(formatHours(r.overtime));
 				for (const k of DAY_KINDS) if (has(k)) line.push(countOf(r, k) ? rowText(r, k) : '–');
@@ -207,7 +213,7 @@
 						<tr>
 							<td>
 								<b>{r.person.full_name}</b><br />
-								<small>{sitesOf(r.person)} · base {formatHours(r.person.weekly_base)}</small>
+								<small>{sitesOf(r.person)} · {baseText(r)}</small>
 							</td>
 							{#each r.weeks as w (w.monday)}
 								<td title="{formatHours(w.worked)} travaillées" class:later={!w.counted}>

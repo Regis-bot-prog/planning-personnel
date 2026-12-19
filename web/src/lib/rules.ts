@@ -27,6 +27,14 @@ export interface PersonRow {
 	second_site?: number | null;
 	weekly_base: number;
 	active: boolean;
+	/** Anciennes bases : chacune vaut pour les semaines qui commencent avant `until` (triées). */
+	bases?: { until: string; base: number }[];
+}
+
+/** Base hebdomadaire de la personne pour la semaine qui commence ce lundi. */
+export function baseAt(p: PersonRow, monday: string): number {
+	for (const b of p.bases ?? []) if (monday < b.until) return b.base;
+	return p.weekly_base;
 }
 
 /** La personne est-elle rattachée à ce point de vente (principal ou second) ? */

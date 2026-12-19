@@ -844,6 +844,30 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await g.context().close();
 }
 
+// --- Base hebdomadaire datée : changement à partir d'une semaine, les semaines d'avant gardent l'ancienne
+{
+	const g = await as('G');
+	await g.goto(`${APP}/equipe`);
+	await g.getByText('E1 Centre').waitFor();
+	await g.locator('tr', { hasText: 'E1 Centre' }).getByRole('button', { name: 'Modifier' }).click();
+	await g.locator('#fb').fill('32');
+	await g.locator('#fbd').waitFor();
+	await g.locator('#fbd').fill('2027-01-06');
+	await g.screenshot({ path: `${OUT}/base-datee.png` });
+	await g.getByRole('button', { name: 'Enregistrer' }).click();
+	await g.getByText('Fiche enregistrée').waitFor();
+	await g.goto(`${APP}/tableau?semaine=2026-12-28`);
+	await g.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await g.getByText('E1 Centre').waitFor();
+	check(/base 35\sh/.test(await g.locator('tbody tr', { hasText: 'E1 Centre' }).innerText()), 'Base datée : semaine d\'avant garde 35 h');
+	await g.goto(`${APP}/tableau?semaine=2027-01-04`);
+	await g.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await g.getByText('E1 Centre').waitFor();
+	await g.waitForTimeout(500);
+	check(/base 32\sh/.test(await g.locator('tbody tr', { hasText: 'E1 Centre' }).innerText()), 'Base datée : 32 h à partir de la semaine du 4/01');
+	await g.context().close();
+}
+
 await browser.close();
 console.log(failures ? `== ${failures} échec(s)` : '== tout est passé');
 process.exit(failures ? 1 : 0);

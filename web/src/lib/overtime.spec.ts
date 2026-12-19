@@ -133,3 +133,14 @@ describe('heures d\'absence et de maladie', () => {
 		expect(r.hours).toEqual({ absence: 0, maladie: 4 });
 	});
 });
+
+describe('base datée', () => {
+	it('prend l’ancienne base avant la date du changement', async () => {
+		const { baseAt } = await import('./rules.js');
+		const p = { id: 'x', full_name: 'x', role: 'employe' as const, home_site: 1, weekly_base: 30, active: true, bases: [{ until: '2027-01-04', base: 24 }, { until: '2027-02-01', base: 28 }] };
+		expect(baseAt(p, '2026-12-28')).toBe(24);
+		expect(baseAt(p, '2027-01-04')).toBe(28);
+		expect(baseAt(p, '2027-01-25')).toBe(28);
+		expect(baseAt(p, '2027-02-01')).toBe(30);
+	});
+});

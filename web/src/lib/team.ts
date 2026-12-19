@@ -51,6 +51,12 @@ export async function savePerson(id: string | null, input: PersonInput) {
 	return data[0].id as string;
 }
 
+/** Nouvelle base hebdomadaire à partir d'une semaine (les semaines d'avant gardent l'ancienne). */
+export async function changeBase(id: string, base: number, from: string) {
+	const { error } = await supabase.rpc('change_weekly_base', { p_person: id, p_base: base, p_from: from });
+	if (error) throw error;
+}
+
 export async function renameSite(id: number, name: string) {
 	const { error } = await supabase.from('sites').update({ name }).eq('id', id);
 	if (error) throw error;

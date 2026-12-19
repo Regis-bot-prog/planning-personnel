@@ -1,7 +1,7 @@
 import { supabase } from './supabase.js';
 import { auth } from './auth.svelte.js';
 import { addDays } from './week.js';
-import { canEditShift, canPlace, hhmm, isAllDay, type DraftShift, type PersonRow, type Shift } from './rules.js';
+import { baseAt, canEditShift, canPlace, hhmm, isAllDay, type DraftShift, type PersonRow, type Shift } from './rules.js';
 import type { Me } from './types.js';
 
 export type WeekStatus = 'brouillon' | 'soumise' | 'publiee';
@@ -28,6 +28,16 @@ export interface WeekData {
 	weeks: WeekRow[];
 }
 
+/** Anciennes bases hebdomadaires (base datée), rangées par personne. */
+async function loadBases(people: PersonRow[], after: string): Promise<PersonRow[]> {
+	const { data, error } = await supabase.from('base_history').select('person_id, until_monday, weekly_base').gt('until_monday', after).order('until_monday');
+	if (error) throw error;
+	const by = new Map<string, { until: string; base: number }[]>();
+	for (const r of (data ?? []) as { person_id: string; until_monday: string; weekly_base: number }[])
+		by.set(r.person_id, [...(by.get(r.person_id) ?? []), { until: r.until_monday, base: Number(r.weekly_base) }]);
+	return people.map((x) => ({ ...x, bases: by.get(x.id) ?? [] }));
+}
+
 /** Charge une semaine. La base ne renvoie que ce que le connecté a le droit de voir. */
 export async function loadWeek(monday: string): Promise<WeekData> {
 	if (auth.viewing) {
@@ -49,7 +59,12 @@ export async function loadWeek(monday: string): Promise<WeekData> {
 	]);
 	const err = s.error ?? p.error ?? w.error;
 	if (err) throw err;
-	const people = ((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) }));
+	// Base de cette semaine-là (une base changée plus tard ne modifie pas les semaines d'avant).
+	const people = (await loadBases(((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) })), monday)).map((x) => ({
+		...x,
+		weekly_base: baseAt(x, monday),
+		bases: []
+	}));
 	const weeks = (w.data ?? []) as WeekRow[];
 	let shifts = (s.data ?? []) as Shift[];
 	// Responsable / assistant : pendant que le gérant modifie une semaine publiée, on montre
@@ -71,7 +86,7 @@ export async function loadWeek(monday: string): Promise<WeekData> {
  * Planning de l'employé connecté : la dernière version PUBLIÉE (validée par le gérant),
  * même si des changements attendent sa validation.
  */
-export async function loadMine(monday: string): Promise<{ shifts: Shift[]; weeks: WeekRow[] }> {
+export async function loadMine(monday: string): Promise<{ shifts: Shift[]; weeks: WeekRow[]; base?: number }> {
 	if (auth.viewing) {
 		const { data, error } = await supabase.rpc('view_as', { p_person: auth.viewing.id, p_monday: monday });
 		if (error) throw error;
@@ -91,7 +106,10 @@ export async function loadMine(monday: string): Promise<{ shifts: Shift[]; weeks
 	]);
 	const err = s.error ?? w.error;
 	if (err) throw err;
-	return { shifts: (s.data ?? []) as Shift[], weeks: (w.data ?? []) as WeekRow[] };
+	// Base de cette semaine-là (si elle a changé depuis).
+	const b = await supabase.from('base_history').select('weekly_base').eq('person_id', me ?? '').gt('until_monday', monday).order('until_monday').limit(1);
+	const base = b.data?.length ? Number(b.data[0].weekly_base) : undefined;
+	return { shifts: (s.data ?? []) as Shift[], weeks: (w.data ?? []) as WeekRow[], base };
 }
 
 /** Enregistre les services d'une journée (seuls ceux que le connecté peut modifier sont remplacés). */
@@ -256,7 +274,7 @@ export async function loadRange(from: string, to: string): Promise<{ shifts: Shi
 	}
 	const p = await supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active').order('full_name');
 	if (p.error) throw p.error;
-	return { shifts, people: ((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) })) };
+	return { shifts, people: await loadBases(((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) })), from) };
 }
 
 /** Copie publiée de la semaine (gérant) : sert à montrer les modifications en attente. */
