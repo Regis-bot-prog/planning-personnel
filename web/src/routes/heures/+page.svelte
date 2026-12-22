@@ -139,7 +139,15 @@
 				body,
 				has('total') ? foot : undefined,
 				// Colonnes de synthèse en gras (heures sup., congés, absences, maladie).
-				head.map((_, i) => i).filter((i) => i > wIdx.length)
+				head.map((_, i) => i).filter((i) => i > wIdx.length),
+				// Heures sup. en rouge : en tête de la case de la semaine, et la colonne du mois.
+				(row, col) => {
+					const r = rows[row];
+					if (!r) return null;
+					if (col >= 1 && col <= wIdx.length) return r.weeks[wIdx[col - 1]].overtime > 0 ? 'first' : null;
+					if (has('overtime') && col === wIdx.length + 1) return r.overtime > 0 ? 'all' : null;
+					return null;
+				}
 			);
 			const saved = await shareOrDownload(blob, `recap-${month}.pdf`);
 			if (saved) info = 'PDF téléchargé : ouvrez-le (dossier Téléchargements) pour l\'imprimer.';

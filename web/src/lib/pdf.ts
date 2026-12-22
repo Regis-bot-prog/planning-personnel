@@ -164,8 +164,22 @@ export async function shareOrDownload(blob: Blob, filename: string): Promise<boo
  * Le texte est réduit pas à pas pour que tout tienne sur une seule page A4 paysage
  * (jusqu'à 5,5 pt ; au-delà, le tableau continue sur une page suivante).
  */
-export async function tablePdf(title: string, subtitle: string, head: string[], body: string[][], foot?: string[], boldCols: number[] = []): Promise<Blob> {
+/** Cellule à mettre en rouge (heures sup.) : toute la cellule, ou seulement sa première ligne. */
+const RED: [number, number, number] = [138, 31, 53];
+
+export type RedCell = (row: number, col: number) => 'all' | 'first' | null;
+
+export async function tablePdf(
+	title: string,
+	subtitle: string,
+	head: string[],
+	body: string[][],
+	foot?: string[],
+	boldCols: number[] = [],
+	red?: RedCell
+): Promise<Blob> {
 	const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+	const firstLine = new Map<object, string>();
 	const build = (size: number) => {
 		const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 		doc.setFontSize(14);
@@ -184,7 +198,26 @@ export async function tablePdf(title: string, subtitle: string, head: string[], 
 			styles: { fontSize: size, cellPadding: size >= 8 ? 1.8 : size >= 7 ? 1.2 : 0.8, lineColor: [221, 226, 232], lineWidth: 0.1 },
 			headStyles: { fillColor: [47, 75, 208], textColor: 255 },
 			footStyles: { fillColor: [238, 241, 252], textColor: [20, 30, 40], fontStyle: 'bold' },
-			columnStyles: Object.fromEntries([0, ...boldCols].map((i) => [i, { fontStyle: 'bold' as const }]))
+			columnStyles: Object.fromEntries([0, ...boldCols].map((i) => [i, { fontStyle: 'bold' as const }])),
+			// Heures sup. en rouge, comme à l'écran.
+			didParseCell: (d) => {
+				if (d.section === 'body' && red?.(d.row.index, d.column.index) === 'all') d.cell.styles.textColor = RED;
+			},
+			// Première ligne de la case : effacée avant le dessin, puis réécrite en rouge.
+			willDrawCell: (d) => {
+				if (d.section !== 'body' || red?.(d.row.index, d.column.index) !== 'first' || !d.cell.text.length) return;
+				firstLine.set(d.cell, d.cell.text[0]);
+				d.cell.text = ['', ...d.cell.text.slice(1)];
+			},
+			didDrawCell: (d) => {
+				const line = firstLine.get(d.cell);
+				if (line == null) return;
+				const c = d.cell;
+				d.doc.setFont('helvetica', c.styles.fontStyle);
+				d.doc.setFontSize(c.styles.fontSize);
+				d.doc.setTextColor(RED[0], RED[1], RED[2]);
+				d.doc.text(line, c.x + c.padding('left'), c.y + c.padding('top'), { baseline: 'top' });
+			}
 		});
 		return doc;
 	};
