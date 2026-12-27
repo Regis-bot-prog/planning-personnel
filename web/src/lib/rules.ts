@@ -33,6 +33,7 @@ export interface PersonRow {
 	end_date?: string | null;
 	/** Ancien point de vente, valable pour les semaines qui commencent avant site_from. */
 	prev_home_site?: number | null;
+	prev_second_site?: number | null;
 	site_from?: string | null;
 	/** Anciennes bases : chacune vaut pour les semaines qui commencent avant `until` (triées). */
 	bases?: { until: string; base: number }[];
@@ -41,6 +42,11 @@ export interface PersonRow {
 /** Point de vente de rattachement pour la semaine qui commence ce lundi. */
 export function homeAt(p: PersonRow, monday: string): number | null {
 	return p.site_from && p.prev_home_site != null && monday < p.site_from ? p.prev_home_site : p.home_site;
+}
+
+/** Second point de vente pour la semaine qui commence ce lundi. */
+export function secondAt(p: PersonRow, monday: string): number | null {
+	return p.site_from && monday < p.site_from ? (p.prev_second_site ?? null) : (p.second_site ?? null);
 }
 
 /** Encore sous contrat cette semaine-là ? */

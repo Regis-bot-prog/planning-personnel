@@ -148,7 +148,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.locator('.chip').getByRole('button', { name: 'Soumettre au gérant' }).click();
 	await page.getByRole('button', { name: 'Soumettre', exact: true }).click();
 	await page.getByText('Semaine soumise').waitFor({ timeout: 5000 });
-	check(await page.locator('.chip').getByText('Soumise au gérant').isVisible(), 'Resp : semaine suivante soumise au gérant');
+	check(await page.locator('.chip').getByText('Soumise au gérant').waitFor({ timeout: 5000 }).then(() => true, () => false), 'Resp : semaine suivante soumise au gérant');
 	check(await page.getByRole('button', { name: /publier/i }).count() === 0, 'Resp : aucun bouton de publication');
 	check(await page.getByRole('link', { name: 'Équipe et droits' }).count() === 0, 'Resp : pas d’accès à Équipe et droits');
 	await page.goto(`${APP}/equipe`); await page.waitForURL('**/tableau');
@@ -894,6 +894,7 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check((await g.locator('tr', { hasText: 'E4 Univ' }).innerText()).includes('Fin de contrat le 4 avr.'), 'Équipe : fin de contrat affichée');
 	await g.locator('tr', { hasText: 'E1 Centre' }).getByRole('button', { name: 'Modifier' }).click();
 	await g.locator('#fs').selectOption({ label: 'Université' });
+	await g.locator('#fs2').selectOption({ label: 'Gare' });
 	await g.locator('#fsd').fill('2027-04-12');
 	await g.screenshot({ path: `${OUT}/changement-point-de-vente.png` });
 	await g.getByRole('button', { name: 'Enregistrer' }).click();
@@ -910,6 +911,8 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	check((await names('2027-04-05', 'Centre-ville')).includes('E1 Centre'), 'Changement de point : encore au Centre-ville la semaine d\'avant');
 	check(!(await names('2027-04-12', 'Centre-ville')).includes('E1 Centre'), 'Changement de point : plus au Centre-ville à partir du 12/04');
 	check((await names('2027-04-12', 'Université')).includes('E1 Centre'), 'Changement de point : à l\'Université à partir du 12/04');
+	check((await names('2027-04-12', 'Gare')).includes('E1 Centre'), 'Changement de point : aussi à la Gare (second point) à partir du 12/04');
+	check(!(await names('2027-04-05', 'Gare')).includes('E1 Centre'), 'Changement de point : pas à la Gare la semaine d\'avant');
 	await g.screenshot({ path: `${OUT}/changement-point-de-vente-planning.png`, fullPage: true });
 	await g.context().close();
 }

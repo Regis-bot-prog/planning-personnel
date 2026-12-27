@@ -122,7 +122,10 @@
 	const baseChanged = $derived(oldBase != null && Number(form.weekly_base) !== oldBase);
 	// Point de vente changé sur une fiche existante (hors gérant) : à partir de quelle semaine ?
 	const oldSite = $derived(editId ? (people.find((p) => p.id === editId)?.home_site ?? null) : null);
-	const siteChanged = $derived(editId != null && form.role !== 'gerant' && oldSite != null && form.home_site !== oldSite);
+	const oldSecond = $derived(editId ? (people.find((p) => p.id === editId)?.second_site ?? null) : null);
+	const siteChanged = $derived(
+		editId != null && form.role !== 'gerant' && oldSite != null && (form.home_site !== oldSite || (form.second_site === form.home_site ? null : form.second_site) !== oldSecond)
+	);
 	let formError = $state('');
 	let saving = $state(false);
 
@@ -178,10 +181,10 @@
 					...input,
 					weekly_base: baseChanged ? (oldBase ?? input.weekly_base) : input.weekly_base,
 					home_site: siteChanged ? oldSite : input.home_site,
-					second_site: siteChanged && input.second_site === oldSite ? null : input.second_site
+					second_site: siteChanged ? oldSecond : input.second_site
 				});
 				if (baseChanged) await changeBase(editId, input.weekly_base, form.base_from || mondayOf(todayParis()));
-				if (siteChanged && input.home_site != null) await changeSite(editId, input.home_site, form.site_from || mondayOf(todayParis()));
+				if (siteChanged && input.home_site != null) await changeSite(editId, input.home_site, input.second_site, form.site_from || mondayOf(todayParis()));
 			} else await savePerson(editId, input);
 			dlg?.close();
 			info = editId ? 'Fiche enregistrée.' : `${input.full_name} a été ajouté(e). Pensez à l'inviter.`;
@@ -282,7 +285,7 @@
 							</td>
 							<td>
 								{p.role === 'gerant' ? 'Tous' : auth.siteName(p.home_site)}{#if p.second_site}<br />+ {auth.siteName(p.second_site)}{/if}
-								{#if p.site_from && p.prev_home_site && p.site_from > mondayOf(todayParis())}<br /><small class="note">avant le {shortDate(p.site_from)} : {auth.siteName(p.prev_home_site)}</small>{/if}
+								{#if p.site_from && p.prev_home_site && p.site_from > mondayOf(todayParis())}<br /><small class="note">avant le {shortDate(p.site_from)} : {auth.siteName(p.prev_home_site)}{p.prev_second_site ? ` + ${auth.siteName(p.prev_second_site)}` : ''}</small>{/if}
 								{#if p.end_date}<br /><small class="note" class:ended={p.end_date < todayParis()}>Fin de contrat le {shortDate(p.end_date)}</small>{/if}
 								{#if p.role === 'assistant'}<br /><small class="note">Gère : {p.managed_sites.map((x) => auth.siteName(x)).join(', ')}</small>{/if}
 							</td>
@@ -369,11 +372,6 @@
 				</select>
 			</div>
 		</div>
-		{#if siteChanged}
-			<label class="f" for="fsd">Nouveau point de vente à partir de la semaine du</label>
-			<input id="fsd" type="date" bind:value={form.site_from} />
-			<p class="note">Les semaines d'avant restent au planning de {auth.siteName(oldSite)}.</p>
-		{/if}
 		{#if form.role === 'assistant'}
 			<fieldset class="copy">
 				<legend>Établissements dont il s'occupe (planning et équipe)</legend>
@@ -390,6 +388,11 @@
 				<option value={null}>Aucun</option>
 				{#each formSites.filter((s) => s.id !== form.home_site) as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
 			</select>
+			{#if siteChanged}
+				<label class="f" for="fsd">Nouveaux points de vente à partir de la semaine du</label>
+				<input id="fsd" type="date" bind:value={form.site_from} />
+				<p class="note">Les semaines d'avant restent au planning de {auth.siteName(oldSite)}{oldSecond ? ` + ${auth.siteName(oldSecond)}` : ''}.</p>
+			{/if}
 			{#if form.role === 'responsable' && form.second_site}<p class="note" style="margin:6px 0 0">Ses droits de responsable d'équipe restent limités à son point de vente principal.</p>{/if}
 		{/if}
 		{#if form.role === 'responsable'}

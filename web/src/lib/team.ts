@@ -58,8 +58,8 @@ export async function changeBase(id: string, base: number, from: string) {
 }
 
 /** Nouveau point de vente à partir d'une semaine (les semaines d'avant restent à l'ancien). */
-export async function changeSite(id: string, site: number, from: string) {
-	const { error } = await supabase.rpc('change_home_site', { p_person: id, p_site: site, p_from: from });
+export async function changeSite(id: string, site: number, second: number | null, from: string) {
+	const { error } = await supabase.rpc('change_home_site', { p_person: id, p_site: site, p_second: second, p_from: from });
 	if (error) throw error;
 }
 
