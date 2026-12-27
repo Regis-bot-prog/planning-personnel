@@ -6,7 +6,7 @@
 	import { formatHours } from '#lib/hours.js';
 	import { DAY_KINDS, countText, dateText, monthColumns, rowSegs, weekSegs, monthLabel, monthRecap, shiftMonth, type DayKind, type RecapRow, type RecapWeek } from '#lib/overtime.js';
 	import { addDays, dayMonth, todayParis } from '#lib/week.js';
-	import { attachedTo, baseAt, type PersonRow, type Shift } from '#lib/rules.js';
+	import { attachedTo, baseAt, homeAt, type PersonRow, type Shift } from '#lib/rules.js';
 	import { frenchError } from '#lib/supabase.js';
 	import { shareOrDownload, tablePdf } from '#lib/pdf.js';
 
@@ -48,7 +48,11 @@
 		return 'base ' + list.map((b) => formatHours(b)).join(' → ');
 	};
 	const all = $derived(data ? monthRecap(month, data.people, data.shifts) : []);
-	const rows = $derived(site == null ? all : all.filter((r) => attachedTo(r.person, site)));
+	// Point de vente du mois (changement daté pris en compte) ; plus personne après sa fin de contrat.
+	const rows = $derived(
+		(site == null ? all : all.filter((r) => r.weeks.some((w) => w.counted && homeAt(r.person, w.monday) === site) || (r.person.second_site != null && r.person.second_site === site)))
+			.filter((r) => !r.person.end_date || r.person.end_date >= `${month}-01` || r.weeks.some((w) => w.worked > 0))
+	);
 	const weekSum = (i: number) => rows.reduce((t, r) => t + (r.weeks[i]?.counted ? r.weeks[i].overtime : 0), 0);
 	const grand = $derived(rows.reduce((t, r) => t + r.overtime, 0));
 	const countOf = (r: { days: Record<DayKind, string[]>; congeCount: number }, k: DayKind) => (k === 'conge' ? r.congeCount : r.days[k].length);

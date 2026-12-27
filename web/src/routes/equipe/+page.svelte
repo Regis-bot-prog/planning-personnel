@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { auth } from '#lib/auth.svelte.js';
 	import { normalizePhone } from '#lib/phone.js';
-	import { changeBase, listPeople, renameSite, savePerson, setSiteCycle, teamAction, teamStatus, type PersonInput, type TeamStatus } from '#lib/team.js';
+	import { changeBase, changeSite, listPeople, renameSite, savePerson, setSiteCycle, teamAction, teamStatus, type PersonInput, type TeamStatus } from '#lib/team.js';
 	import { ROLE_LABEL, type Person, type Role, type Level } from '#lib/types.js';
 	import { mySites } from '#lib/rules.js';
 	import { goto } from '$app/navigation';
 	import { mondayOf, todayParis } from '#lib/week.js';
 	import { workDays } from '#lib/overtime.js';
+	const shortDate = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
 
 	// Écran du gérant : employés, responsables, droits et points de vente.
 	// L'assistant de direction y gère les employés de ses établissements.
@@ -112,11 +113,16 @@
 		weekly_base: 35,
 		base_from: '',
 		cp_days: 5,
+		end_date: '',
+		site_from: '',
 		manager_level: 'lecture' as Level
 	});
 	// Base changée sur une fiche existante : à partir de quelle semaine ?
 	const oldBase = $derived(editId ? Number(people.find((p) => p.id === editId)?.weekly_base ?? 0) : null);
 	const baseChanged = $derived(oldBase != null && Number(form.weekly_base) !== oldBase);
+	// Point de vente changé sur une fiche existante (hors gérant) : à partir de quelle semaine ?
+	const oldSite = $derived(editId ? (people.find((p) => p.id === editId)?.home_site ?? null) : null);
+	const siteChanged = $derived(editId != null && form.role !== 'gerant' && oldSite != null && form.home_site !== oldSite);
 	let formError = $state('');
 	let saving = $state(false);
 
@@ -134,6 +140,8 @@
 			managed_sites: [...(p?.managed_sites ?? [])],
 			weekly_base: Number(p?.weekly_base ?? 35),
 			base_from: mondayOf(todayParis()),
+			end_date: p?.end_date ?? '',
+			site_from: mondayOf(todayParis()),
 			cp_days: Number(p?.cp_days ?? workDays(Number(p?.weekly_base ?? 35))),
 			manager_level: p?.manager_level ?? 'lecture'
 		};
@@ -159,14 +167,21 @@
 			managed_sites: form.role === 'assistant' ? form.managed_sites : [],
 			weekly_base: Math.max(0, Math.min(60, Number(form.weekly_base) || 0)),
 			cp_days: form.role === 'gerant' ? null : Math.max(1, Math.min(6, Math.round(Number(form.cp_days)) || 5)),
-			manager_level: form.role === 'responsable' ? form.manager_level : null
+			manager_level: form.role === 'responsable' ? form.manager_level : null,
+			end_date: form.role === 'gerant' ? null : form.end_date || null
 		};
 		saving = true;
 		try {
-			if (editId && baseChanged) {
-				// La fiche d'abord (base inchangée), puis la nouvelle base à partir de la semaine choisie.
-				await savePerson(editId, { ...input, weekly_base: oldBase ?? input.weekly_base });
-				await changeBase(editId, input.weekly_base, form.base_from || mondayOf(todayParis()));
+			if (editId && (baseChanged || siteChanged)) {
+				// La fiche d'abord (base et point de vente inchangés), puis les changements datés.
+				await savePerson(editId, {
+					...input,
+					weekly_base: baseChanged ? (oldBase ?? input.weekly_base) : input.weekly_base,
+					home_site: siteChanged ? oldSite : input.home_site,
+					second_site: siteChanged && input.second_site === oldSite ? null : input.second_site
+				});
+				if (baseChanged) await changeBase(editId, input.weekly_base, form.base_from || mondayOf(todayParis()));
+				if (siteChanged && input.home_site != null) await changeSite(editId, input.home_site, form.site_from || mondayOf(todayParis()));
 			} else await savePerson(editId, input);
 			dlg?.close();
 			info = editId ? 'Fiche enregistrée.' : `${input.full_name} a été ajouté(e). Pensez à l'inviter.`;
@@ -267,6 +282,8 @@
 							</td>
 							<td>
 								{p.role === 'gerant' ? 'Tous' : auth.siteName(p.home_site)}{#if p.second_site}<br />+ {auth.siteName(p.second_site)}{/if}
+								{#if p.site_from && p.prev_home_site && p.site_from > mondayOf(todayParis())}<br /><small class="note">avant le {shortDate(p.site_from)} : {auth.siteName(p.prev_home_site)}</small>{/if}
+								{#if p.end_date}<br /><small class="note" class:ended={p.end_date < todayParis()}>Fin de contrat le {shortDate(p.end_date)}</small>{/if}
 								{#if p.role === 'assistant'}<br /><small class="note">Gère : {p.managed_sites.map((x) => auth.siteName(x)).join(', ')}</small>{/if}
 							</td>
 							<td style="white-space:nowrap">{p.role === 'gerant' ? '' : `${p.weekly_base} h`}</td>
@@ -352,6 +369,11 @@
 				</select>
 			</div>
 		</div>
+		{#if siteChanged}
+			<label class="f" for="fsd">Nouveau point de vente à partir de la semaine du</label>
+			<input id="fsd" type="date" bind:value={form.site_from} />
+			<p class="note">Les semaines d'avant restent au planning de {auth.siteName(oldSite)}.</p>
+		{/if}
 		{#if form.role === 'assistant'}
 			<fieldset class="copy">
 				<legend>Établissements dont il s'occupe (planning et équipe)</legend>
@@ -385,6 +407,9 @@
 				<input id="fbd" type="date" bind:value={form.base_from} />
 				<p class="note">Les semaines d'avant gardent l'ancienne base ({oldBase} h) : heures sup. et récap du mois ne changent pas pour elles. Si vous choisissez un autre jour que le lundi, le changement compte à partir du lundi de cette semaine.</p>
 			{/if}
+			<label class="f" for="fen">Fin de contrat (dernier jour travaillé, facultatif)</label>
+			<input id="fen" type="date" bind:value={form.end_date} />
+			{#if form.end_date}<p class="note">La personne n'apparaîtra plus au planning des semaines qui commencent après cette date, et aucun service ne pourra lui être donné après.</p>{/if}
 			<label class="f" for="fcp">Jours de CP comptés pour une semaine complète de congé</label>
 			<input id="fcp" type="number" min="1" max="6" step="1" bind:value={form.cp_days} />
 		{/if}

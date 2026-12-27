@@ -882,6 +882,38 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await g.context().close();
 }
 
+// --- Fin de contrat et changement de point de vente à une date
+{
+	const g = await as('G');
+	await g.goto(`${APP}/equipe`);
+	await g.getByText('E4 Univ').waitFor();
+	await g.locator('tr', { hasText: 'E4 Univ' }).getByRole('button', { name: 'Modifier' }).click();
+	await g.locator('#fen').fill('2027-04-04');
+	await g.getByRole('button', { name: 'Enregistrer' }).click();
+	await g.getByText('Fiche enregistrée').waitFor();
+	check((await g.locator('tr', { hasText: 'E4 Univ' }).innerText()).includes('Fin de contrat le 4 avr.'), 'Équipe : fin de contrat affichée');
+	await g.locator('tr', { hasText: 'E1 Centre' }).getByRole('button', { name: 'Modifier' }).click();
+	await g.locator('#fs').selectOption({ label: 'Université' });
+	await g.locator('#fsd').fill('2027-04-12');
+	await g.screenshot({ path: `${OUT}/changement-point-de-vente.png` });
+	await g.getByRole('button', { name: 'Enregistrer' }).click();
+	await g.getByText('Fiche enregistrée').waitFor();
+	const names = async (week, tab) => {
+		await g.goto(`${APP}/tableau?semaine=${week}`);
+		await g.getByRole('tab', { name: tab }).click();
+		await g.locator('tbody td.who b').first().waitFor();
+		await g.waitForTimeout(400);
+		return g.locator('tbody td.who b').allInnerTexts();
+	};
+	check((await names('2027-03-29', "Toute l'équipe")).includes('E4 Univ'), 'Fin de contrat : présente la dernière semaine');
+	check(!(await names('2027-04-05', "Toute l'équipe")).includes('E4 Univ'), 'Fin de contrat : absente la semaine suivante');
+	check((await names('2027-04-05', 'Centre-ville')).includes('E1 Centre'), 'Changement de point : encore au Centre-ville la semaine d\'avant');
+	check(!(await names('2027-04-12', 'Centre-ville')).includes('E1 Centre'), 'Changement de point : plus au Centre-ville à partir du 12/04');
+	check((await names('2027-04-12', 'Université')).includes('E1 Centre'), 'Changement de point : à l\'Université à partir du 12/04');
+	await g.screenshot({ path: `${OUT}/changement-point-de-vente-planning.png`, fullPage: true });
+	await g.context().close();
+}
+
 await browser.close();
 console.log(failures ? `== ${failures} échec(s)` : '== tout est passé');
 process.exit(failures ? 1 : 0);

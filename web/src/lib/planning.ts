@@ -1,7 +1,7 @@
 import { supabase } from './supabase.js';
 import { auth } from './auth.svelte.js';
 import { addDays } from './week.js';
-import { baseAt, canEditShift, canPlace, hhmm, isAllDay, type DraftShift, type PersonRow, type Shift } from './rules.js';
+import { baseAt, homeAt, inContract, canEditShift, canPlace, hhmm, isAllDay, type DraftShift, type PersonRow, type Shift } from './rules.js';
 import type { Me } from './types.js';
 
 export type WeekStatus = 'brouillon' | 'soumise' | 'publiee';
@@ -54,7 +54,7 @@ export async function loadWeek(monday: string): Promise<WeekData> {
 			.gte('day', monday)
 			.lte('day', addDays(monday, 6))
 			.order('start_time', { ascending: true, nullsFirst: true }),
-		supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active, cp_days').order('full_name'),
+		supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active, cp_days, end_date, prev_home_site, site_from').order('full_name'),
 		supabase.from('weeks').select('site_id, monday, status, submitted_at, published_at, gerant_editing, hide_cycle, last_editor_id, last_editor_name, last_editor_role, last_edit_at').eq('monday', monday)
 	]);
 	const err = s.error ?? p.error ?? w.error;
@@ -63,8 +63,10 @@ export async function loadWeek(monday: string): Promise<WeekData> {
 	const people = (await loadBases(((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) })), monday)).map((x) => ({
 		...x,
 		weekly_base: baseAt(x, monday),
+		// Point de vente de cette semaine-là, et plus personne après sa fin de contrat.
+		home_site: homeAt(x, monday),
 		bases: []
-	}));
+	})).filter((x) => inContract(x, monday));
 	const weeks = (w.data ?? []) as WeekRow[];
 	let shifts = (s.data ?? []) as Shift[];
 	// Responsable / assistant : pendant que le gérant modifie une semaine publiée, on montre
@@ -272,7 +274,7 @@ export async function loadRange(from: string, to: string): Promise<{ shifts: Shi
 		shifts.push(...((data ?? []) as Shift[]));
 		if (!data || data.length < 1000) break;
 	}
-	const p = await supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active, cp_days').order('full_name');
+	const p = await supabase.from('people').select('id, full_name, role, home_site, second_site, weekly_base, active, cp_days, end_date, prev_home_site, site_from').order('full_name');
 	if (p.error) throw p.error;
 	return { shifts, people: await loadBases(((p.data ?? []) as PersonRow[]).map((x) => ({ ...x, weekly_base: Number(x.weekly_base) })), from) };
 }

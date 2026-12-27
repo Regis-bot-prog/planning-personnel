@@ -33,7 +33,7 @@ export async function listPeople(): Promise<Person[]> {
 
 export type PersonInput = Pick<
 	Person,
-	'full_name' | 'email' | 'phone' | 'sms_consent_at' | 'role' | 'home_site' | 'second_site' | 'managed_sites' | 'weekly_base' | 'cp_days' | 'manager_level'
+	'full_name' | 'email' | 'phone' | 'sms_consent_at' | 'role' | 'home_site' | 'second_site' | 'managed_sites' | 'weekly_base' | 'cp_days' | 'end_date' | 'manager_level'
 >;
 
 export async function savePerson(id: string | null, input: PersonInput) {
@@ -54,6 +54,12 @@ export async function savePerson(id: string | null, input: PersonInput) {
 /** Nouvelle base hebdomadaire à partir d'une semaine (les semaines d'avant gardent l'ancienne). */
 export async function changeBase(id: string, base: number, from: string) {
 	const { error } = await supabase.rpc('change_weekly_base', { p_person: id, p_base: base, p_from: from });
+	if (error) throw error;
+}
+
+/** Nouveau point de vente à partir d'une semaine (les semaines d'avant restent à l'ancien). */
+export async function changeSite(id: string, site: number, from: string) {
+	const { error } = await supabase.rpc('change_home_site', { p_person: id, p_site: site, p_from: from });
 	if (error) throw error;
 }
 

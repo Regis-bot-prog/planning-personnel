@@ -29,9 +29,22 @@ export interface PersonRow {
 	active: boolean;
 	/** Jours de CP pour une semaine complète de congé (vide : règle selon la base). */
 	cp_days?: number | null;
+	/** Dernier jour du contrat (vide : pas de fin prévue). */
+	end_date?: string | null;
+	/** Ancien point de vente, valable pour les semaines qui commencent avant site_from. */
+	prev_home_site?: number | null;
+	site_from?: string | null;
 	/** Anciennes bases : chacune vaut pour les semaines qui commencent avant `until` (triées). */
 	bases?: { until: string; base: number }[];
 }
+
+/** Point de vente de rattachement pour la semaine qui commence ce lundi. */
+export function homeAt(p: PersonRow, monday: string): number | null {
+	return p.site_from && p.prev_home_site != null && monday < p.site_from ? p.prev_home_site : p.home_site;
+}
+
+/** Encore sous contrat cette semaine-là ? */
+export const inContract = (p: PersonRow, monday: string) => !p.end_date || p.end_date >= monday;
 
 /** Base hebdomadaire de la personne pour la semaine qui commence ce lundi. */
 export function baseAt(p: PersonRow, monday: string): number {
