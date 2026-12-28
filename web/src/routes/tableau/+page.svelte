@@ -175,6 +175,8 @@
 	let busy = $state(false);
 	// Semaine à recopier : la précédente par défaut, ou une autre au choix (12 semaines avant, 4 après).
 	let copySource = $state('');
+	// Personne à recopier : vide = toutes les personnes affichées.
+	let copyWho = $state('');
 	const copyChoices = $derived(
 		[...Array.from({ length: 12 }, (_, i) => addDays(monday, -7 * (i + 1))), ...Array.from({ length: 4 }, (_, i) => addDays(monday, 7 * (i + 1)))]
 	);
@@ -185,7 +187,10 @@
 		return `${weekTitle(m)}${showCycle ? ' · ' + cycleOf(m) : ''}${rel}`;
 	};
 	function ask(action: 'submit' | 'publish' | 'copy' | 'clear' | 'unpublish' | 'reject', site: number) {
-		if (action === 'copy') copySource = addDays(monday, -7);
+		if (action === 'copy') {
+			copySource = addDays(monday, -7);
+			copyWho = '';
+		}
 		confirm = { action, site };
 		confirmDlg?.showModal();
 	}
@@ -196,7 +201,7 @@
 		const { action, site } = confirm;
 		try {
 			if (action === 'copy') {
-				const r = await copyWeek(me, rows, shifts, monday, copySource);
+				const r = await copyWeek(me, copyWho ? rows.filter((p) => p.id === copyWho) : rows, shifts, monday, copySource);
 				const pl = (n: number, w: string) => `${n} journée${n > 1 ? 's' : ''} ${w}${n > 1 ? 's' : ''}`;
 				const parts = [r.copied && pl(r.copied, 'recopiée'), r.cleared && pl(r.cleared, 'vidée'), r.kept && `${pl(r.kept, 'laissée')} (service d'un autre point de vente)`].filter(Boolean);
 				info = parts.length ? parts.join(', ') + '.' : 'Rien à changer : la semaine est déjà identique pour les personnes affichées.';
@@ -448,7 +453,13 @@
 				<select id="copysrc" bind:value={copySource} style="margin:6px 0 10px;max-width:100%">
 					{#each copyChoices as m (m)}<option value={m}>{choiceLabel(m)}</option>{/each}
 				</select><br />
-				Ses services seront recopiés dans la {weekTitle(monday).toLowerCase()}{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''}, jour par jour (lundi sur lundi, etc.).
+				<label for="copywho"><b>Personne</b></label><br />
+				<select id="copywho" bind:value={copyWho} style="margin:6px 0 10px;max-width:100%">
+					<option value="">Toutes les personnes affichées</option>
+					{#each rows.filter((p) => p.role !== 'gerant') as p (p.id)}<option value={p.id}>{p.full_name}</option>{/each}
+				</select><br />
+				{#if copyWho}Les services de <b>{rows.find((p) => p.id === copyWho)?.full_name}</b> seront recopiés dans la {weekTitle(monday).toLowerCase()}, jour par jour (lundi sur lundi, etc.). Les autres personnes ne changent pas.
+				{:else}Ses services seront recopiés dans la {weekTitle(monday).toLowerCase()}{filter != null && isGerant ? ` pour les personnes affichées (${auth.siteName(filter)})` : ''}, jour par jour (lundi sur lundi, etc.).{/if}
 				<b>La semaine affichée sera remplacée</b> : les services déjà prévus sont écrasés, et un jour vide dans la semaine recopiée sera vidé ici.
 				Congés, absences et maladies compris.
 				{#if statusSites.some((s) => statusOf(s.id) === 'publiee')}<br /><br />Cette semaine est déjà publiée pour au moins un point de vente : les employés concernés déjà invités seront prévenus des ajouts.{/if}

@@ -260,6 +260,20 @@ const cellText = (page, name, dayIdx) => page.locator('tbody tr', { hasText: nam
 	await page.waitForTimeout(800);
 	check((await page.getByRole('status').innerText()).includes('1 journée vidée'), 'Copie qui écrase : message');
 	check(!(await cellText(page, 'E1 Centre', 1)).includes('11:30'), 'Copie qui écrase : le service a été remplacé');
+	// Copier la semaine d'une seule personne : les autres ne bougent pas.
+	await page.goto(`${APP}/tableau?semaine=2027-02-22`);
+	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
+	await page.getByText('E2 Centre').waitFor();
+	const e1Before = await cellText(page, 'E1 Centre', 0);
+	await page.getByRole('button', { name: 'Copier une semaine…' }).click();
+	await page.locator('#copysrc').selectOption('2026-12-21');
+	await page.locator('#copywho').selectOption({ label: 'E2 Centre' });
+	await page.screenshot({ path: `${OUT}/copie-une-personne.png` });
+	await page.getByRole('button', { name: 'Copier', exact: true }).click();
+	await page.getByRole('status').waitFor();
+	await page.waitForTimeout(800);
+	check((await cellText(page, 'E2 Centre', 3)).includes('18:30–23:00'), 'Copie d’une personne : la semaine de E2 est recopiée');
+	check((await cellText(page, 'E1 Centre', 0)) === e1Before, 'Copie d’une personne : E1 ne change pas');
 	// Vider une semaine en une fois (semaine du 4/01, remplie par la copie ci-dessus).
 	await page.goto(`${APP}/tableau?semaine=2027-01-04`);
 	await page.getByRole('tab', { name: "Toute l'équipe" }).click();
